@@ -10,14 +10,14 @@ The spec was handed over in this directory. The distribution is still named `los
 **D2. Two modules beyond the spec's layout: `src/lir/config.py` and `src/lir/manifest.py`.** (M0, 2026-12-10)
 Every stage loads the config and writes the manifest. The layout names no home for either, and putting them in `cli.py` would make the stage modules import the CLI.
 
-**D3. Test files beyond the layout: `tests/test_config.py`, `tests/test_corpus.py` and `tests/test_probe.py`.** (M0 to M2, 2026-12-10)
-The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote. The third covers the setup probe's statistics and decisions on synthetic data.
+**D3. Test files beyond the layout: `tests/test_config.py`, `tests/test_corpus.py`, `tests/test_probe.py`, `tests/test_sweep.py`, `tests/test_extract.py` and `tests/conftest.py`.** (M0 to M3, 2026-12-10)
+The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote. The third covers the setup probe's statistics and decisions on synthetic data. The sweep and extract files run each stage end to end on a tiny random model, then run the M3 acceptance checks on the files the real stages wrote. `conftest.py` holds the toy tokenizer, the tiny model and the small run directory they share.
 
 **D4. `tests/test_toy_keyring.py` has a table printer after the Appendix A code.** (M0, 2026-12-10)
 The appendix code is unchanged. `python tests/test_toy_keyring.py` prints the appendix table so the port can be compared with the spec cell by cell.
 
 **D5. Three layout items are placeholders until their milestones.** (M0, 2026-12-10)
-`notebooks/colab_gpu_stages.ipynb` waits for M3: it runs GPU stages that do not exist yet and clones a repo URL that has not been chosen. The `site/` scaffold waits for M7. `tests/test_pairing.py`, `tests/test_maps.py` and `tests/test_patch_identity.py` exist but skip with a reason until M2 and M4. Empty directories hold a `.gitkeep`.
+`notebooks/colab_gpu_stages.ipynb` waits for M5 and for a remote. It runs stages 1 to 5 in one session, and the last of them lands in M5. It also clones a repo URL, and this repo has no remote yet. The GPU stages run on this Mac in the meantime, as Skye chose at the M2 review. The `site/` scaffold waits for M7. `tests/test_pairing.py`, `tests/test_maps.py` and `tests/test_patch_identity.py` exist but skip with a reason until M2 and M4. Empty directories hold a `.gitkeep`.
 
 **D6. `pytest` is a normal dependency, not a development extra.** (M0, 2026-12-10)
 The spec lists it with the other packages, and one install command then covers a fresh clone and Colab.
@@ -45,6 +45,15 @@ The spec lists seven stages and two auxiliary commands. M2's checks need both mo
 
 **D11. The tokenizer's start token replaces the newline prefix only if it lowers the loss by more than noise.** (M2, 2026-12-10)
 The spec keeps "the rule with the lower native loss". For Granite the start token `<|endoftext|>` lowered the loss by 0.0008 nats over the 20 probe documents, with a standard error of 0.0035 on the paired difference. On CPU in float32 the gap was 0.0009. A gap that size could change sign between machines, and the start rule would then differ between two reproductions of the same run. The probe now needs the gap to exceed two standard errors before it leaves the default. Both rules are equally healthy for Granite: participation ratio 126 against 127, and CKA with Qwen 0.660 against 0.657. A start token that breaks a model still loses, which is what the probe is for.
+
+**D12. A module beyond the layout, `src/lir/sweep.py`, and two modules started early.** (M3, 2026-12-10)
+The layout names no home for the sweep stage. It uses the models, a map and a patched forward pass, so it gets its own module. The sweep needs the rotation fit and patched-loss scoring one and two milestones before the layout's `maps.py` and `evaluate.py` are due. So `maps.py` already holds `fit_rotation`, `select_positions` and the token table, and `evaluate.py` holds `score_rows`. M4 and M5 build the rest on them. `lir sweep` and `lir extract` take the same `--device` option as `lir probe`.
+
+**D13. An output beyond the Outputs table: `results/sweep.parquet`.** (M3, 2026-12-10)
+It holds the mean loss of every `web` validation document under every sweep condition, with `doc_id` and no text. The layer choice in the manifest is computed from this table and a test recomputes it, which keeps the rule that every reported number comes from a file under `runs/`.
+
+**D14. `index.parquet` has three columns beyond the spec's five: `class`, `split` and `row`.** (M3, 2026-12-10)
+They say which `.npy` file a state is in and at which row, so a reader never depends on row order to find a state.
 
 ## Readings
 
@@ -89,3 +98,18 @@ The spec gives only the count for the start-rule probe, 20. The probe uses the f
 
 **R14. Patch identity is checked on both models.** (M2, 2026-12-10)
 The spec names model B. Each model is the receiver in one direction, so both are checked. The probe also writes shifted states as a control and requires the logits to change, which shows the hook is writing.
+
+**R15. One layer pair serves both directions, and a candidate's score is its recovery averaged over the two.** (M3, 2026-12-10)
+The spec says to keep "the pair with the highest `global` recovery" and to run both directions. `lir extract` stores one layer per model, so one pair has to serve both, and the two directions do not agree on the best pair. The sweep scores each candidate by the mean of its A2B and B2A recovery. The per-direction numbers are in the manifest and in `results/sweep.parquet`.
+
+**R16. The layer pair and `standardize` are chosen together.** (M3, 2026-12-10)
+The spec sweeps nine layer pairs, and separately says to choose `standardize` "once on `web` validation". The sweep scores all nine pairs under both settings, 18 candidates, and keeps the best. With `map.standardize` set to `none` or `diag` in the config it scores the nine pairs under that setting only.
+
+**R17. The sweep's `global` map, floor and token baseline.** (M3, 2026-12-10)
+The map is fit on a seeded draw of `n_fit_positions` from the paired positions of the 150 `web` fit documents. The draw is keyed by direction, so `lir fit` can draw the same positions in M4. The `mean` floor writes the receiver's mean over those fit positions. Each validation document's loss is the mean over its evaluated tokens, and a condition's loss is the mean over documents, as in the Metrics section. The sweep also scores token identity alone, from a token table built on the `web` fit documents. That number is logged for the review and plays no part in the choice.
+
+**R18. An exact tie goes to the default, and a sweep is frozen.** (M3, 2026-12-10)
+The default candidate, half depth in both models with `standardize: none`, is listed first and wins an exact tie. `lir sweep` refuses to run once any `evaluate` stage is in the manifest, because the spec freezes the pair before any eval document is read. The sweep's record carries a hash of the settings it depends on. If those change, `lir extract` refuses the stale record and asks for a new sweep.
+
+**R19. States that overflow `float16` send the whole model to `float32`.** (M3, 2026-12-10)
+The Pitfalls table says to store such a model's states as `float32`. `lir extract` checks every document. At the first state that is finite in `float32` and not in `float16`, it starts that model again and writes every file as `float32`. A state that is already non-finite as the model computed it stops the stage, with advice to load the model in `float32`. Neither case arose: both models are stored as `float16`.

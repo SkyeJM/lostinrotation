@@ -22,6 +22,7 @@ app = typer.Typer(
 )
 
 ConfigOption = Annotated[Path, typer.Option("--config", "-c", help="Path to the config file.")]
+DeviceOption = Annotated[Optional[str], typer.Option("--device", help="Force cuda, mps or cpu.")]
 DEFAULT_CONFIG = Path("config.yaml")
 
 
@@ -72,18 +73,36 @@ def corpus(config: ConfigOption = DEFAULT_CONFIG) -> None:
 
 
 @app.command()
-def sweep(config: ConfigOption = DEFAULT_CONFIG) -> None:
+def sweep(config: ConfigOption = DEFAULT_CONFIG, device: DeviceOption = None) -> None:
     """Stage 2 (GPU, optional): pick the layer pair on web validation documents."""
-    _not_built("sweep", "M3", config)
+    cfg = _load(config)
+    from lir import sweep as stage
+
+    try:
+        stage.run(cfg, echo=typer.echo, device=device)
+    except stage.SweepError as err:
+        typer.secho(f"sweep failed: {err}", fg=typer.colors.RED, err=True)
+        typer.echo("The manifest was not changed.", err=True)
+        raise typer.Exit(code=1) from err
 
 
 @app.command()
 def extract(
     model: Annotated[ModelRole, typer.Option("--model", "-m", help="Which model's states to write.")],
     config: ConfigOption = DEFAULT_CONFIG,
+    device: DeviceOption = None,
 ) -> None:
     """Stage 3 (GPU): write one model's mid-layer states to disk."""
-    _not_built("extract", "M3", config)
+    cfg = _load(config)
+    from lir import extract as stage
+
+    try:
+        result = stage.run(cfg, model.value, echo=typer.echo, device=device)
+    except stage.ExtractError as err:
+        typer.secho(f"extract failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
+    for warning in result["warnings"]:
+        typer.secho(f"warning: {warning}", fg=typer.colors.YELLOW, err=True)
 
 
 @app.command()
@@ -120,10 +139,7 @@ def rehydrate(config: ConfigOption = DEFAULT_CONFIG) -> None:
 
 
 @app.command()
-def probe(
-    config: ConfigOption = DEFAULT_CONFIG,
-    device: Annotated[Optional[str], typer.Option("--device", help="Force cuda, mps or cpu.")] = None,
-) -> None:
+def probe(config: ConfigOption = DEFAULT_CONFIG, device: DeviceOption = None) -> None:
     """Auxiliary (GPU or CPU): setup probe for start rule, patch identity, pairing and model health."""
     cfg = _load(config)
     from lir import probe as stage

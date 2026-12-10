@@ -70,6 +70,8 @@ python tests/test_toy_keyring.py     # print the Appendix A table
 lir --help                           # one command per stage
 lir corpus                           # about 25 s, needs network; rerun gives the same bytes
 lir probe                            # about 30 s on MPS; start rule, patch identity, pairing, health
+lir sweep                            # about 6 min on MPS; freezes the layer pair and standardize in the manifest
+lir extract --model A                # about 4 min on MPS, 1.4 GB; then --model B, about 6 min, 2.2 GB
 ```
 
 ## Conventions
@@ -83,6 +85,11 @@ lir probe                            # about 30 s on MPS; start rule, patch iden
 - Tokenize a document with `lir.models.encode`, so the start rule is handled in one place. Both models use the `newline` rule; the record is `stages.probe.start_rule` in the manifest.
 - Load a model with `lir.models.load_lm`, run it with `forward` (cache off), read a block with `capture` and write one with `patch`. One model in memory at a time: call `unload` before the next.
 - A forward hook that returns anything replaces the block's output. Return None from a hook that only reads.
+- Take the layer pair and `standardize` from `lir.manifest.frozen_settings`, never from the config. It returns the swept choice when `lir sweep` has run and half depth otherwise, and it flags a sweep made under other settings as stale.
+- Read stored states with `lir.extract.load_states` (memory-mapped) and `load_index`. Row `i` of `<class>_<split>.npy` is the index row with that class, split and `row`. Position 0 is not stored.
+- Fit a rotation with `lir.maps.fit_rotation` and draw fit positions with `select_positions`, keyed by direction and class. Score patched rows with `lir.evaluate.score_rows`: one batch row per condition, None for the native row.
+- A stage that loads a model reads the corpus first, so a missing corpus fails before any download.
+- Tests that need a model use the `toy_run` fixture in `tests/conftest.py`: a tiny random model in both roles, a toy tokenizer and a small corpus in a temporary directory.
 - GPU stages run on this Mac's MPS device in `float16`. `LIR_DEVICE=cpu` or `--device cpu` forces CPU and `float32`.
 - `timeout` is not installed on this Mac. Bound a network script from inside Python.
 

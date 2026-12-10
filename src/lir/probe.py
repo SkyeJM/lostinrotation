@@ -19,6 +19,9 @@ What it checks:
   the linear CKA between the two models on ``web``. A ratio under 2 or a CKA
   under 0.2 draws a warning: both point to a start-token artifact, not to a
   finding.
+
+The layers checked are the ones the run will use: the swept pair when
+``lir sweep`` has run, and half depth otherwise.
 """
 
 from __future__ import annotations
@@ -30,8 +33,8 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from lir.config import Config
-from lir.manifest import update_manifest
-from lir.models import LM, capture, encode, forward, has_start_position, layer_index, load_lm, next_token_losses, patch, unload
+from lir.manifest import frozen_settings, read_manifest, update_manifest
+from lir.models import LM, capture, encode, forward, has_start_position, load_lm, next_token_losses, patch, unload
 from lir.pairing import pair_document
 
 START_RULE_DOCS = 20        # spec: the probe compares the two rules on 20 documents
@@ -120,6 +123,26 @@ def choose_start_rule(losses: dict[str, list[float]], has_start_token: bool) -> 
     }
 
 
+def start_rule_for(cfg: Config, lm: LM, validation_texts: list[str], echo: Callable[[str], None] = print) -> str:
+    """The start rule a stage must use for one model.
+
+    A rule set in the config wins. Otherwise the rule the probe recorded for this
+    model commit is reused, so every stage tokenizes the same way. A model that
+    has not been probed is probed here.
+    """
+    if cfg["start_rule"] != "probe":
+        return cfg["start_rule"]
+    recorded = read_manifest(cfg).get("models", {}).get(lm.role, {})
+    if recorded.get("start_rule") and recorded.get("commit") == lm.commit:
+        return recorded["start_rule"]
+    has_start_token = lm.tokenizer.bos_token_id is not None
+    texts = validation_texts[:START_RULE_DOCS]
+    losses = start_rule_losses(lm, texts, cfg["corpus"]["max_tokens"]) if has_start_token else {}
+    choice = choose_start_rule(losses, has_start_token)
+    echo(f"  start rule for model {lm.role}: {choice['rule']}, because {choice['reason']}")
+    return choice["rule"]
+
+
 def outsized_states(states: np.ndarray) -> int:
     """How many states have a norm over OUTSIZED times the median norm.
 
@@ -189,6 +212,8 @@ def assess(record: dict[str, Any]) -> tuple[list[str], list[str]]:
             failures.append(f"{direction}: paired share {stats['paired_share']:.4f} is not above {PAIRED_SHARE_FLOOR}")
     if not record["cka_web"] >= CKA_WARNING:
         warnings.append(f"CKA {record['cka_web']:.3f} is below {CKA_WARNING}")
+    if record.get("sweep_is_stale"):
+        warnings.append("the sweep on record was run with other settings; rerun `lir sweep`")
     return failures, warnings
 
 
@@ -206,7 +231,6 @@ def run(cfg: Config, echo: Callable[[str], None] = print, device: str | None = N
     if len(validation) < START_RULE_DOCS:
         raise ProbeError(f"the probe needs {START_RULE_DOCS} web validation documents and found {len(validation)}")
     max_tokens = cfg["corpus"]["max_tokens"]
-    depth = cfg["layers"]["relative_depth"]
 
     record: dict[str, Any] = {key: {} for key in (
         "start_rule", "start_rule_choice", "layer", "patch_identity", "participation_ratio", "outsized_states",
@@ -218,8 +242,13 @@ def run(cfg: Config, echo: Callable[[str], None] = print, device: str | None = N
     for role in ("A", "B"):
         tick = time.time()
         lm = load_lm(cfg["models"][role], role, device)
-        layer = layer_index(lm.n_blocks, depth)
-        echo(f"model {role}: {lm.hf} on {lm.device} in {lm.dtype}, {lm.n_blocks} blocks, width {lm.width}, reading block {layer}")
+        frozen = frozen_settings(cfg, blocks={role: lm.n_blocks})
+        layer = frozen["layers"][role]
+        record["layers_from"], record["sweep_is_stale"] = frozen["from"], frozen["stale"]
+        echo(
+            f"model {role}: {lm.hf} on {lm.device} in {lm.dtype}, {lm.n_blocks} blocks, width {lm.width}, "
+            f"reading block {layer} (from the {frozen['from']})"
+        )
 
         if cfg["start_rule"] == "probe":
             has_start_token = lm.tokenizer.bos_token_id is not None

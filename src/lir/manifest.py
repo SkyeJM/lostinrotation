@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from lir import __version__
-from lir.config import Config
+from lir.config import MODEL_ROLES, Config, config_hash
+from lir.models import layer_index
 
 PACKAGES = (
     "torch",
@@ -73,7 +74,9 @@ def update_manifest(
     manifest["run_id"] = cfg.run_id
     manifest["config_hash"] = cfg.hash
     manifest["config"] = cfg.raw
-    manifest.setdefault("models", {}).update(models or {})
+    for role, entry in (models or {}).items():
+        manifest.setdefault("models", {}).setdefault(role, {}).update(entry)
+    manifest.setdefault("models", {})
     manifest.setdefault("licences", {}).update(licences or {})
     manifest.setdefault("stages", {})[stage] = {
         "config_hash": cfg.hash,
@@ -92,3 +95,50 @@ def update_manifest(
     tmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, path)
     return path
+
+
+def frozen_settings(cfg: Config, blocks: dict[str, int] | None = None) -> dict[str, Any]:
+    """The layer pair and the standardize setting every later stage must use.
+
+    They come from the sweep's record when ``lir sweep`` has run. Otherwise the
+    layers stay at the config's relative depth and the map is the plain rotation.
+    A ``standardize`` of none or diag in the config always wins. ``blocks`` gives
+    the block count of any model the manifest does not know yet.
+    """
+    manifest = read_manifest(cfg)
+    sweep = manifest.get("stages", {}).get("sweep")
+    configured = cfg["map"]["standardize"]
+    if sweep:
+        layers = {role: int(sweep["chosen"]["layers"][role]) for role in MODEL_ROLES}
+        standardize = sweep["chosen"]["standardize"] if configured == "sweep" else configured
+        return {
+            "layers": layers,
+            "standardize": standardize,
+            "from": "sweep",
+            "stale": sweep.get("settings_hash") != sweep_settings_hash(cfg),
+        }
+    known = {role: entry.get("blocks") for role, entry in manifest.get("models", {}).items()}
+    known.update(blocks or {})
+    depth = cfg["layers"]["relative_depth"]
+    layers = {role: layer_index(known[role], depth) if known.get(role) else None for role in MODEL_ROLES}
+    return {
+        "layers": layers,
+        "standardize": "none" if configured == "sweep" else configured,
+        "from": "default",
+        "stale": False,
+    }
+
+
+def sweep_settings_hash(cfg: Config) -> str:
+    """The hash of every setting a sweep's result depends on. A change in any of them makes the result stale."""
+    return config_hash({
+        "seed": cfg.seed,
+        "models": cfg["models"],
+        "start_rule": cfg["start_rule"],
+        "layers": cfg["layers"],
+        "standardize": cfg["map"]["standardize"],
+        "n_fit_positions": cfg["map"]["n_fit_positions"],
+        "corpus": cfg["corpus"],
+        "punct": cfg["punct"],
+        "directions": cfg["evaluate"]["directions"],
+    })

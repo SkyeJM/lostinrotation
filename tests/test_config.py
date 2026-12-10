@@ -98,3 +98,16 @@ def test_unbuilt_stage_exits_nonzero_and_writes_nothing(cfg_path):
     assert result.exit_code == 2
     assert "M4" in result.output
     assert not (cfg_path.parent / "runs").exists()
+
+
+@pytest.mark.parametrize("command", [["sweep"], ["extract", "--model", "A"]])
+def test_model_stages_fail_cleanly_without_a_corpus(cfg_path, command):
+    result = CliRunner().invoke(app, [*command, "--config", str(cfg_path)])
+    assert result.exit_code == 1
+    assert "failed" in result.output and "lir corpus" in result.output
+    assert not (cfg_path.parent / "runs").exists()
+
+
+def test_extract_needs_a_model():
+    result = CliRunner().invoke(app, ["extract"])
+    assert result.exit_code == 2 and "--model" in result.output

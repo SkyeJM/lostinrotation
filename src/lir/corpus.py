@@ -601,3 +601,12 @@ def run(cfg: Config, echo: Callable[[str], None] = print) -> dict[str, Any]:
     )
     echo(f"wrote {path} ({len(docs)} documents, sha256 {digest}) in {time.time() - started:.0f}s")
     return {"path": path, "sha256": digest, "documents": len(docs), "warnings": warnings, "classes": classes}
+
+
+def read_corpus(cfg: Config, cls: str | None = None):
+    """The built corpus as a data frame, in corpus order, optionally for one class."""
+    path = cfg.run_dir / "corpus.parquet"
+    if not path.is_file():
+        raise CorpusError(f"{path} does not exist. Run `lir corpus` first.")
+    filters = [("class", "=", cls)] if cls else None
+    return pq.read_table(path, filters=filters).to_pandas()
