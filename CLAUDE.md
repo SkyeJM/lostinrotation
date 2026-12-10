@@ -68,6 +68,7 @@ pytest                               # all tests
 pytest tests/test_toy_keyring.py     # the M0 acceptance check
 python tests/test_toy_keyring.py     # print the Appendix A table
 lir --help                           # one command per stage
+lir corpus                           # about 25 s, needs network; rerun gives the same bytes
 ```
 
 ## Conventions
@@ -77,6 +78,9 @@ lir --help                           # one command per stage
 - A stage that is not built exits with status 2 through `cli._not_built`. Replace that call when the stage lands.
 - States are row vectors. A layer is a 0-based index into the decoder blocks. Position 0 is never fit, patched or scored.
 - Result files keep `doc_id` and character offsets, never text.
+- Read a Hugging Face dataset with `lir.corpus.iter_rows`, never with `load_dataset(streaming=True)`: that iterator can hang the process at exit (`DECISIONS.md`, D8).
+- Tokenize a document with `lir.models.encode_with_offsets`, so the start prefix is handled in one place.
+- `timeout` is not installed on this Mac. Bound a network script from inside Python.
 
 ## Things that are easy to get wrong
 

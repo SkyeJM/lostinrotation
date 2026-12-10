@@ -1,9 +1,9 @@
 run_id: default
 seed: 0
 models:
-  A: {hf: Qwen/Qwen2.5-1.5B, revision: null, dtype: float16}
-  B: {hf: ibm-granite/granite-3.1-2b-base, revision: null, dtype: float16}
-  # revision: pin to the commit hash printed at first download
+  A: {hf: Qwen/Qwen2.5-1.5B, revision: 8faed761d45a263340a0528343f099c05c9a4323, dtype: float16}
+  B: {hf: ibm-granite/granite-3.1-2b-base, revision: bcf4e33e7debde263041db41869f9cdbeaae3f01, dtype: float16}
+  # revision: pinned to the commit hash printed at first download, 2026-12-10
 start_rule: probe              # probe | newline | tokenizer
 layers:
   relative_depth: 0.5          # used when the sweep is skipped
@@ -21,6 +21,17 @@ corpus:
   min_chars: 200
   max_chars: 1200
   max_tokens: 256
+  max_docs_per_work: 1         # poetry: per book; code: per repository; null takes consecutive rows
+  revisions:                   # dataset commits, pinned at first download, 2026-12-10; null takes the latest
+    HuggingFaceFW/fineweb-edu: 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
+    wikimedia/wikipedia: b04c8d1ceb2f5cd4588862100d08de323dccfbaa
+    code-search-net/code_search_net: bd0cf261e357a3eb5c8fba490d23ec1a1cd59555
+    openai/gsm8k: 740312add88f781978c0658806c59bc2815b9866
+    allenai/soda: fdc848ab0183208ea7808206c91c724414d0a071
+    azhx/counterfact: c01c413f856ee38f5c080c9fc5e87aff478e2ff9
+    biglam/gutenberg-poetry-corpus: fcd42e249fed48dbd1d3b9b969528ef9298d3464
+  declared_licences:           # used only where a dataset card states no licence
+    azhx/counterfact: "MIT (upstream ROME repository, github.com/kmeng01/rome; the dataset card states none)"
 punct:
   alphabet_file: data/alphabet.txt
   phrases_per_doc: [40, 60]

@@ -58,7 +58,17 @@ def _not_built(stage: str, milestone: str, config: Path) -> None:
 @app.command()
 def corpus(config: ConfigOption = DEFAULT_CONFIG) -> None:
     """Stage 1 (CPU): build the mixed corpus of nine content classes."""
-    _not_built("corpus", "M1", config)
+    cfg = _load(config)
+    from lir import corpus as stage
+
+    try:
+        result = stage.run(cfg, echo=typer.echo)
+    except stage.CorpusError as err:
+        typer.secho(f"corpus failed: {err}", fg=typer.colors.RED, err=True)
+        typer.echo("corpus.parquet was not written.", err=True)
+        raise typer.Exit(code=1) from err
+    for warning in result["warnings"]:
+        typer.secho(f"warning: {warning}", fg=typer.colors.YELLOW, err=True)
 
 
 @app.command()

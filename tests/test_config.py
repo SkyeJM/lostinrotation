@@ -59,6 +59,8 @@ def test_hash_ignores_formatting_and_tracks_values(cfg_path):
         lambda raw: raw.pop("seed"),
         lambda raw: raw["corpus"].pop("row_offset"),
         lambda raw: raw.update(run_id="../elsewhere"),
+        lambda raw: raw["corpus"].update(declared_licences={"some/dataset": ""}),
+        lambda raw: raw["corpus"].update(max_docs_per_work=0),
     ],
 )
 def test_bad_config_is_refused(cfg_path, edit):
@@ -92,7 +94,7 @@ def test_cli_lists_every_stage():
 
 
 def test_unbuilt_stage_exits_nonzero_and_writes_nothing(cfg_path):
-    result = CliRunner().invoke(app, ["corpus", "--config", str(cfg_path)])
+    result = CliRunner().invoke(app, ["fit", "--config", str(cfg_path)])
     assert result.exit_code == 2
-    assert "M1" in result.output
+    assert "M4" in result.output
     assert not (cfg_path.parent / "runs").exists()

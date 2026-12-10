@@ -136,6 +136,15 @@ def validate(raw: Any) -> None:
         raise ConfigError("layers: every relative depth must lie strictly between 0 and 1")
     if raw["corpus"]["min_chars"] >= raw["corpus"]["max_chars"]:
         raise ConfigError("corpus: min_chars must be below max_chars")
+    cap = raw["corpus"].get("max_docs_per_work")
+    if cap is not None and (not isinstance(cap, int) or isinstance(cap, bool) or cap < 1):
+        raise ConfigError("corpus.max_docs_per_work: expected a whole number of at least 1, or null")
+    revisions = raw["corpus"].get("revisions") or {}
+    if not isinstance(revisions, dict) or not all(v is None or isinstance(v, str) for v in revisions.values()):
+        raise ConfigError("corpus.revisions: expected a mapping from dataset id to commit hash")
+    declared = raw["corpus"].get("declared_licences") or {}
+    if not isinstance(declared, dict) or not all(isinstance(v, str) and v.strip() for v in declared.values()):
+        raise ConfigError("corpus.declared_licences: expected a mapping from dataset id to a licence string")
     low, high = raw["punct"]["phrases_per_doc"]
     if not 0 < low <= high:
         raise ConfigError("punct.phrases_per_doc: expected [low, high] with 0 < low <= high")
