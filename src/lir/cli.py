@@ -1,14 +1,14 @@
 """Command-line entry point: one command per pipeline stage, ``lir <stage>``.
 
 Stages, in run order: corpus, sweep (optional), extract, fit, evaluate, analyze,
-export-site. Two auxiliary commands sit outside the run: rehydrate and serve.
+export-site. Three auxiliary commands sit outside the run: probe, rehydrate and serve.
 """
 
 from __future__ import annotations
 
 from enum import Enum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Optional
 
 import typer
 
@@ -117,6 +117,28 @@ def export_site(config: ConfigOption = DEFAULT_CONFIG) -> None:
 def rehydrate(config: ConfigOption = DEFAULT_CONFIG) -> None:
     """Auxiliary: rebuild token text locally from doc ids and character offsets."""
     _not_built("rehydrate", "M5", config)
+
+
+@app.command()
+def probe(
+    config: ConfigOption = DEFAULT_CONFIG,
+    device: Annotated[Optional[str], typer.Option("--device", help="Force cuda, mps or cpu.")] = None,
+) -> None:
+    """Auxiliary (GPU or CPU): setup probe for start rule, patch identity, pairing and model health."""
+    cfg = _load(config)
+    from lir import probe as stage
+
+    try:
+        result = stage.run(cfg, echo=typer.echo, device=device)
+    except stage.ProbeError as err:
+        typer.secho(f"probe failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
+    for warning in result["warnings"]:
+        typer.secho(f"warning: {warning}", fg=typer.colors.YELLOW, err=True)
+    for failure in result["failures"]:
+        typer.secho(f"check failed: {failure}", fg=typer.colors.RED, err=True)
+    if result["failures"]:
+        raise typer.Exit(code=1)
 
 
 @app.command()

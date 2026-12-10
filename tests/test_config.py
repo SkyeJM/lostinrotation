@@ -14,7 +14,7 @@ from lir.manifest import read_manifest, update_manifest
 
 REPO_CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 STAGES = ["corpus", "sweep", "extract", "fit", "evaluate", "analyze", "export-site"]
-AUXILIARY = ["rehydrate", "serve"]
+AUXILIARY = ["probe", "rehydrate", "serve"]
 
 
 @pytest.fixture

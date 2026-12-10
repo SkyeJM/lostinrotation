@@ -10,8 +10,8 @@ The spec was handed over in this directory. The distribution is still named `los
 **D2. Two modules beyond the spec's layout: `src/lir/config.py` and `src/lir/manifest.py`.** (M0, 2026-12-10)
 Every stage loads the config and writes the manifest. The layout names no home for either, and putting them in `cli.py` would make the stage modules import the CLI.
 
-**D3. Test files beyond the layout: `tests/test_config.py` and `tests/test_corpus.py`.** (M0 and M1, 2026-12-10)
-The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote.
+**D3. Test files beyond the layout: `tests/test_config.py`, `tests/test_corpus.py` and `tests/test_probe.py`.** (M0 to M2, 2026-12-10)
+The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote. The third covers the setup probe's statistics and decisions on synthetic data.
 
 **D4. `tests/test_toy_keyring.py` has a table printer after the Appendix A code.** (M0, 2026-12-10)
 The appendix code is unchanged. `python tests/test_toy_keyring.py` prints the appendix table so the port can be compared with the spec cell by cell.
@@ -39,6 +39,12 @@ The reader also turns off Parquet pre-buffering. With it on, reading the first 4
 
 **D9. Dataset commits are pinned in `config.yaml` under `corpus.revisions`.** (M1, 2026-12-10)
 The spec pins model commits only. The corpus must give identical bytes on a rerun, and it cannot if a dataset changes upstream. The two model revisions are pinned too, as the comment in the spec's config asks. An unpinned source still works: the stage prints the commit to pin.
+
+**D10. A third auxiliary command, `lir probe`, with its module `src/lir/probe.py`.** (M2, 2026-12-10)
+The spec lists seven stages and two auxiliary commands. M2's checks need both models and somewhere to run before `lir extract` exists: the start-rule probe, patch identity, the paired share and the health check. `lir probe` runs them in about 30 seconds on this Mac, loads one model at a time, reads only `web` documents outside the eval split, and records the result in the manifest. Later stages take each model's start rule from that record.
+
+**D11. The tokenizer's start token replaces the newline prefix only if it lowers the loss by more than noise.** (M2, 2026-12-10)
+The spec keeps "the rule with the lower native loss". For Granite the start token `<|endoftext|>` lowered the loss by 0.0008 nats over the 20 probe documents, with a standard error of 0.0035 on the paired difference. On CPU in float32 the gap was 0.0009. A gap that size could change sign between machines, and the start rule would then differ between two reproductions of the same run. The probe now needs the gap to exceed two standard errors before it leaves the default. Both rules are equally healthy for Granite: participation ratio 126 against 127, and CKA with Qwen 0.660 against 0.657. A start token that breaks a model still loses, which is what the probe is for.
 
 ## Readings
 
@@ -71,3 +77,15 @@ Each document has its own random stream, keyed by the seed and the document's in
 
 **R10. The smallest FineWeb-Edu sample config is `sample-10BT`.** (M1, 2026-12-10)
 The other two are `sample-100BT` and `sample-350BT`.
+
+**R11. A tokenizer with no start token keeps the newline prefix.** (M2, 2026-12-10)
+The spec's probe compares the newline prefix "with the tokenizer's own start token". Qwen's tokenizer has none, so there is nothing to compare and the default stays. This matters. Run with no prefix at all, Qwen's loss was 0.021 nats lower (standard error 0.005 over 50 documents), so a comparison on loss alone would have dropped the prefix. But without it, one state out of 10,408 after position 0 took a start-position norm: 11,638 against a median of 58, on an ordinary token. That one state moved Qwen's participation ratio from 145 to 1.4 and the CKA between the models from 0.66 to 0.013. This is the first row of the spec's Pitfalls table. With the prefix there are no such states.
+
+**R12. The block at a relative depth is the whole part of depth times the number of blocks.** (M2, 2026-12-10)
+Half depth is block 14 of 28 and block 20 of 40, as the spec says and as TransLatent computes it. The sweep depths 0.25 and 0.33 give blocks 7 and 9 in Qwen and 10 and 13 in Granite.
+
+**R13. Which documents the probe reads.** (M2, 2026-12-10)
+The spec gives only the count for the start-rule probe, 20. The probe uses the first 20 `web` validation documents for the start rule, the first 5 for patch identity, all 50 for the participation ratios and the CKA, and the 200 `web` fit and validation documents for the paired share. No eval document is read.
+
+**R14. Patch identity is checked on both models.** (M2, 2026-12-10)
+The spec names model B. Each model is the receiver in one direction, so both are checked. The probe also writes shifted states as a control and requires the logits to change, which shows the hook is writing.

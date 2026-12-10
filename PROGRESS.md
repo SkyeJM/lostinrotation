@@ -1,100 +1,81 @@
 # Progress
 
-Last updated: 2026-12-10, M1 accepted, M2 under way.
+Last updated: 2026-12-10, end of M2.
 
-**Current state: M1 is built and all four of its acceptance checks pass. Skye reviewed it on 2026-12-10 and asked for M2 to start, on this Mac.**
+**Current state: M2 is built and its acceptance checks pass. Waiting for Skye's review before M3. M2 is not committed.**
 
 ## Milestones
 
 - [x] **M0. Scaffold and toy test.** Committed as `d3e1c4d`.
-- [x] **M1. Corpus.** Reviewed and committed.
-- [ ] **M2. Models and pairing.** In progress.
-- [ ] **M3. Sweep and extract.**
+- [x] **M1. Corpus.** Committed as `c033439`.
+- [ ] **M2. Models and pairing.** Built, awaiting review, not committed.
+- [ ] **M3. Sweep and extract.** Next.
 - [ ] **M4. Fit.**
 - [ ] **M5. Evaluate.**
 - [ ] **M6. Analyze.**
 - [ ] **M7. Explorer.**
 - [ ] **M8. Write-up.**
 
-## M1 evidence (2026-12-10)
+## M2 evidence (2026-12-10)
 
-`lir corpus` writes `runs/default/corpus.parquet`: 2,750 documents, 772 KB, in about 25 seconds.
+`lir probe` loads each model in turn and records its findings under `stages.probe` in the manifest. It takes about 30 seconds on this Mac's GPU (MPS, `float16`) and 96 seconds on CPU (`float32`). Both gave the same figures to the digits shown.
 
 | Check | Result |
 | --- | --- |
-| 150 fit and 150 eval documents per class | Pass. All nine classes, plus 50 `web` validation documents. |
-| No document in two splits | Pass. Ids, source rows and texts are each unique within a class. |
-| A rerun gives identical bytes | Pass. Two runs in a row gave SHA-256 `2494c506…7664`. |
-| Every source has a licence string in the manifest | Pass. Seven come from the dataset cards. `azhx/counterfact` states none on its card, so its upstream MIT licence is declared in `config.yaml` (Skye's decision, `DECISIONS.md` R9). |
+| Patching a model with its own captured states reproduces native logits to within 1e-3 | Pass. The largest change is 0.0 for both models. As a control, shifted states change the logits by at least 22. |
+| The paired share on `web` is above 0.95 | Pass. 0.9996 from A to B and 0.9997 from B to A, over 200 documents. |
+| `pair_positions` agrees with TransLatent's function on 20 documents, where the package is installed | The package is not installed, so that test skips. Checked once against the upstream source file instead: 360 of 360 pairings identical, on 20 documents from each of the nine classes in both directions. |
+| The health check prints each model's participation ratio and the CKA on `web`, and warns below 2 and 0.2 | Pass. Ratios 145.1 (Qwen) and 126.2 (Granite), CKA 0.660, no warnings. The warnings were seen firing for real: see the start rule below. |
 
-Tests: 47 passed, 3 skipped. The three skips are the M2 and M4 placeholders.
+Tests: 76 passed, 2 skipped. The skips are the M4 placeholder and the TransLatent agreement test.
 
-Licences as recorded from the dataset cards:
+Other facts the probe recorded:
 
-| Class | Source | Licence on the card |
+| | Qwen2.5-1.5B (A) | Granite 3.1 2B (B) |
 | --- | --- | --- |
-| `web` | `HuggingFaceFW/fineweb-edu`, `sample-10BT` | `odc-by` |
-| `wiki_en`, `french` | `wikimedia/wikipedia` | `cc-by-sa-3.0, gfdl` |
-| `code` | `code-search-net/code_search_net`, `python` | `other` |
-| `math` | `openai/gsm8k`, `main` | `mit` |
-| `dialogue` | `allenai/soda` | `cc-by-4.0` |
-| `structured` | `azhx/counterfact` | none stated; MIT declared from the upstream ROME repository |
-| `poetry` | `biglam/gutenberg-poetry-corpus` | `cc0-1.0` |
-| `punct` | generated | no third-party text |
+| Blocks and width | 28 and 1,536 | 40 and 2,048 |
+| Block read at half depth | 14 | 20 |
+| Start token of its own | none | `<|endoftext|>` |
+| Start rule kept | newline prefix | newline prefix |
+| Exact pairing rate as receiver | 0.985 | 0.833 |
 
-What the corpus looks like:
-
-| Class | Median characters | Cut to 256 tokens | Note |
-| --- | --- | --- | --- |
-| `web` | 985 | 295 of 350 | |
-| `wiki_en` | 797 | 241 of 300 | 11 documents are disambiguation or list pages |
-| `code` | 642 | 85 of 300 | 300 repositories |
-| `math` | 488 | 69 of 300 | |
-| `dialogue` | 619 | 51 of 300 | machine-generated; say so wherever results appear |
-| `french` | 710 | 278 of 300 | 26 documents are disambiguation or list pages |
-| `structured` | 411 | 0 of 300 | 75 JSON lines and 75 CSV documents per split |
-| `poetry` | 658 | 35 of 300 | 300 books |
-| `punct` | 394 | 28 of 300 | placeholder alphabet, provisional |
-
-Granite's tokenizer is the tighter of the two: its median document in `web`, `wiki_en` and `french` sits at the 256-token limit.
+**The start rule needed two rulings** (`DECISIONS.md` R11 and D11). The first probe run followed the spec to the letter and chose "no prefix" for Qwen on a 0.02-nat loss gain. One state in 10,408 then took a start-position norm, Qwen's participation ratio fell to 1.4 and the CKA to 0.013, and the health check warned. The probe now keeps the newline prefix for a tokenizer with no start token, and elsewhere leaves the default only for a loss gain larger than noise.
 
 ## Waiting on Skye
 
-Decisions M1 raised:
+Raised by M2:
 
-- [x] **Licence for `structured`.** Decided 2026-12-10: record the upstream MIT licence.
-- [x] **Where M2 runs.** Decided 2026-12-10: on this Mac.
-- [ ] **One document per book and per repository** (`DECISIONS.md` D7). Raised at the M1 review and not objected to, so it stands as built. `corpus.max_docs_per_work: null` takes consecutive rows instead.
-- [ ] **Relation as a property id** in `structured` (`DECISIONS.md` R6). Raised at the M1 review and not objected to, so it stands as built. A record reads `Marat Makhmutov,P19,Moscow`.
+- [ ] **Start-rule rulings** (`DECISIONS.md` R11 and D11). D11 departs from the spec's "lower native loss". Confirm or overrule.
+- [ ] **The new `lir probe` command** (`DECISIONS.md` D10). Confirm or ask for the checks to live elsewhere.
+- [ ] **Commit M2.**
+- [ ] **Where M3 and M5 run.** This Mac ran the probe's 170 forward passes, with both model loads, in under 30 seconds, so the full run looks like minutes here. The spec's default is Colab, and its notebook is due in M3 whichever is chosen. The notebook needs a repo URL to clone, so the repo needs a remote first.
+
+Still open from earlier:
+
+- [ ] **One document per book and per repository** (`DECISIONS.md` D7) and **relation as a property id** (R6). Raised at the M1 review and not objected to, so they stand as built.
 - [ ] **Git identity.** No `user.name` or `user.email` is set, so commits carry a machine-derived address. Set them and rewrite the authors before the first push.
-
-From the spec's "Decisions for Skye", unchanged:
-
 - [ ] Put the ten-character alphabet in `data/alphabet.txt` on one line. `punct` is provisional until then; rerun `lir corpus` afterwards.
-- [ ] Choose where the full GPU stages run (M3 and M5): Colab (default) or this machine (M4 Max, 48 GB, MPS). M2 runs here.
 - [ ] Choose the explorer's name and URL. Needed by M7.
 - [ ] Decide whether the replication pair is worth a paid GPU session. Stretch goal only.
-- [ ] Repo name and remote. The Colab notebook in M3 needs a URL to clone.
 
-## Next: M2 models and pairing
+## Next: M3 sweep and extract
 
-Accept: patching B with its own captured states reproduces native logits to within 1e-3; the paired share on `web` is above 0.95; where the `translatent` package is installed, `pair_positions` agrees with its function on 20 documents. A health check prints each model's participation ratio and the CKA between the two models on `web`, and warns if the ratio is below 2 or the CKA below 0.2.
+Accept: array shapes match the token counts; no NaN or infinity; no position-0 rows; the chosen layer pair and `standardize` setting are in the manifest.
 
 Plan:
 
-1. Fetch `align_text.py` from github.com/poloclub/TransLatent and port `pair_positions` with its MIT notice. Do not write it from memory.
-2. Model loading in `lir.models`: device choice, `float16` on a GPU and `float32` on CPU, `eval()`, no gradients, commit from the config.
-3. Capture hook and patch hook on a 0-based decoder block, with the key-value cache off.
-4. Start-rule probe on 20 documents: newline prefix against the tokenizer's start token, keep the lower native loss.
-5. Health check: participation ratio per model and CKA between them on `web`.
-
-Already in place for M2: `lir.models.encode_with_offsets` tokenizes under the default start rule, and both tokenizers are fast with character offsets. Qwen's tokenizer has no start token of its own; Granite's is `<|endoftext|>`.
+1. `lir extract --model A|B`: write `states/<model>/<class>_<split>.npy` in `float16` for positions 1 onward, and `index.parquet` with `doc_id`, `pos`, `token_id`, `char_start`, `char_end`. Cut at 256 tokens as a guard. Scan every class for non-finite values and for outsized states.
+2. `lir sweep`: the nine layer pairs from depths 0.25, 0.33 and 0.5 on `web` validation, and `standardize` none against diag. Keep the pair with the highest `global` recovery by patched loss, never by similarity.
+3. The sweep needs two things the layout assigns to later milestones: the rotation fit (`maps.py`, M4) and a patched forward pass scored against the `native` and `mean` conditions (`evaluate.py`, M5). Build the core of each in M3 and finish them in M4 and M5.
+4. `notebooks/colab_gpu_stages.ipynb`, once the repo has a remote.
 
 ## Watch list
 
-- The pins in `pyproject.toml` come from a macOS arm64 install. On Colab the same pins resolve to Linux CUDA wheels. Unverified until the notebook first runs in M3.
+- The pins in `pyproject.toml` come from a macOS arm64 install. On Colab the same pins resolve to Linux CUDA wheels. Unverified until the notebook first runs.
 - `runs/<run_id>/manifest.json` sits outside `results/`, so it is not committed. M8 needs it in the release. Settle at M6 whether `lir analyze` copies it into `results/`.
 - `corpus.parquet` holds third-party text and is not committed. A fresh clone rebuilds it with `lir corpus`; the pinned dataset commits keep the bytes the same.
-- If the M2 probe picks the tokenizer's start token, a document can tokenize one token differently from the corpus count. M3 must cut at 256 tokens as a guard.
-- The licence file (MIT) and the TransLatent notice beside `pair_positions` are due at M2 and M8.
+- Outsized states. Position 0 is excluded everywhere, but M2 showed that a single outsized state elsewhere wrecks the geometry. `web` has none under the newline prefix. The other eight classes are unchecked until `lir extract` scans them.
+- The exact pairing rate is 0.833 when Granite receives. Report both rates by class and keep `exact` as a covariate, as the Pitfalls table says.
+- The two tokenizers are loaded from pinned commits. The model weights are about 8 GB in the Hugging Face cache.
+- The repo's own licence file (MIT) is due at M8. The TransLatent notice sits in `src/lir/pairing.py`.
 - Hugging Face requests are unauthenticated. Setting `HF_TOKEN` raises the rate limits.

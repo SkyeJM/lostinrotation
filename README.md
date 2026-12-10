@@ -2,7 +2,7 @@
 
 Lost in Rotation measures what fails to cross when one language model's internal states are rotated into another model, and why.
 
-**Status: under construction.** The scaffold, the toy test and the corpus stage exist (milestones M0 and M1). No model has been run and there are no results yet. This README is a stub; the full version is written in milestone M8.
+**Status: under construction.** The scaffold, the toy test, the corpus stage and the model hooks exist (milestones M0 to M2). The two models load and pass their setup checks. No translation has been run and there are no results yet. This README is a stub; the full version is written in milestone M8.
 
 ## The two-minute toy test
 
@@ -30,6 +30,7 @@ One command per stage. Each reads `config.yaml` and writes under `runs/<run_id>/
 | `lir evaluate --direction A2B` and `--direction B2A` | GPU | no |
 | `lir analyze` | CPU | no |
 | `lir export-site` | CPU | no |
+| `lir probe` (setup checks, optional) | GPU or CPU | yes |
 
 A command that is not built yet says so and exits with status 2.
 

@@ -69,6 +69,7 @@ pytest tests/test_toy_keyring.py     # the M0 acceptance check
 python tests/test_toy_keyring.py     # print the Appendix A table
 lir --help                           # one command per stage
 lir corpus                           # about 25 s, needs network; rerun gives the same bytes
+lir probe                            # about 30 s on MPS; start rule, patch identity, pairing, health
 ```
 
 ## Conventions
@@ -79,12 +80,16 @@ lir corpus                           # about 25 s, needs network; rerun gives th
 - States are row vectors. A layer is a 0-based index into the decoder blocks. Position 0 is never fit, patched or scored.
 - Result files keep `doc_id` and character offsets, never text.
 - Read a Hugging Face dataset with `lir.corpus.iter_rows`, never with `load_dataset(streaming=True)`: that iterator can hang the process at exit (`DECISIONS.md`, D8).
-- Tokenize a document with `lir.models.encode_with_offsets`, so the start prefix is handled in one place.
+- Tokenize a document with `lir.models.encode`, so the start rule is handled in one place. Both models use the `newline` rule; the record is `stages.probe.start_rule` in the manifest.
+- Load a model with `lir.models.load_lm`, run it with `forward` (cache off), read a block with `capture` and write one with `patch`. One model in memory at a time: call `unload` before the next.
+- A forward hook that returns anything replaces the block's output. Return None from a hook that only reads.
+- GPU stages run on this Mac's MPS device in `float16`. `LIR_DEVICE=cpu` or `--device cpu` forces CPU and `float32`.
 - `timeout` is not installed on this Mac. Bound a network script from inside Python.
 
 ## Things that are easy to get wrong
 
-- The spec's sources (TransLatent, Plato's Key, iKey and others) date from November and December 2026. Fetch them when a milestone needs them; do not write their code or numbers from memory. M2 ports `pair_positions` from `align_text.py` in github.com/poloclub/TransLatent, with its MIT notice.
+- The spec's sources (TransLatent, Plato's Key, iKey and others) date from November and December 2026. Fetch them when a milestone needs them; do not write their code or numbers from memory. `lir.pairing.pair_positions` is ported from github.com/poloclub/TransLatent at commit `3ce7836`; clone it again to read more of it, and do not import its package.
+- Position 0 has a norm about 200 times the others in both models. One such state among thousands of ordinary ones collapses a fitted map. Check for outsized states wherever states are stored or fit (`lir.probe.outsized_states`).
 - `data/alphabet.txt` is Skye's to write. Do not create it. While it is absent, use the placeholder alphabet and label `punct` results provisional.
 - The decision rule in `FINDINGS.md` must be committed to git before `lir evaluate` first runs (M6 acceptance).
 - Commit only when Skye asks.
