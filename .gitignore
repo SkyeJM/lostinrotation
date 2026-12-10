@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Run outputs: only results/ is committed (spec, Repo layout)
+runs/*/*
+!runs/*/results/
+*.zip
+
+# Explorer
+site/node_modules/
+site/dist/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

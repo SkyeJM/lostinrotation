@@ -1,0 +1,36 @@
+run_id: default
+seed: 0
+models:
+  A: {hf: Qwen/Qwen2.5-1.5B, revision: null, dtype: float16}
+  B: {hf: ibm-granite/granite-3.1-2b-base, revision: null, dtype: float16}
+  # revision: pin to the commit hash printed at first download
+start_rule: probe              # probe | newline | tokenizer
+layers:
+  relative_depth: 0.5          # used when the sweep is skipped
+  sweep: [0.25, 0.33, 0.5]
+map:
+  standardize: sweep           # sweep | none | diag
+  n_fit_positions: 30000
+  ridge_lambdas: [0.01, 0.1, 1, 10, 100]   # multiples of the mean diagonal of Z_A^T Z_A
+corpus:
+  classes: [web, wiki_en, code, math, dialogue, french, structured, poetry, punct]
+  fit_docs: 150
+  eval_docs: 150
+  web_validation_docs: 50
+  row_offset: 3000
+  min_chars: 200
+  max_chars: 1200
+  max_tokens: 256
+punct:
+  alphabet_file: data/alphabet.txt
+  phrases_per_doc: [40, 60]
+evaluate:
+  directions: [A2B, B2A]
+  conditions: [native, mean, tokonly, global, pooled, local, flex, randrot, otherdoc, selfmap]
+  isolated_positions_per_doc: 16
+  gallery_docs_per_class: 30
+analysis:
+  bootstrap_resamples: 1000
+  context_band_edges: [1, 8, 32, 128]
+  ladder_sample: 2000
+  ladder_nulls: 20

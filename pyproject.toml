@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lost-in-rotation"
+version = "0.1.0"
+description = "Measures what fails to cross when one language model's internal states are rotated into another model, and why."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Skye Jackel-Marken" }]
+# Exact pins, written at first install on 2026-12-10 (spec, Setup > Environment).
+dependencies = [
+    "torch==2.15.0",
+    "transformers==5.27.0",
+    "datasets==5.2.0",
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "pandas==3.1.2",
+    "pyarrow==26.0.1",
+    "scikit-learn==1.10.0",
+    "pyyaml==6.0.4",
+    "typer==0.29.3",
+    "matplotlib==3.11.2",
+    "pytest==9.2.0",
+]
+
+[project.scripts]
+lir = "lir.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lir"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

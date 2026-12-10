@@ -1,0 +1,86 @@
+# Lost in Rotation
+
+This repo is built from `Lost in Rotation build spec.md` (the spec). The spec is the source of truth. It is about 670 lines, so read the sections for the current milestone, not the whole file.
+
+## Start of a session
+
+1. Read `PROGRESS.md`: the current milestone, what is done, what is waiting on Skye.
+2. Read the spec sections for that milestone (map below).
+3. Read `DECISIONS.md` before changing anything it covers.
+
+## Working rules (spec, Milestones)
+
+- Work one milestone at a time and stop for review after each.
+- Record any departure from the spec in `DECISIONS.md`, with the reason.
+- Never hard-code a result. Every reported number is computed from files under `runs/`.
+- When a check fails, fix the cause. Do not loosen the check.
+- Ask before any step that needs paid compute, a gated model or a new data source.
+- If a dataset id or config fails to load, stop and report it. Never substitute a source silently.
+- Before believing a low number, check the spec's Pitfalls table.
+
+## Context files
+
+| File | Holds | Update when |
+| --- | --- | --- |
+| `PROGRESS.md` | milestone status, acceptance evidence, next steps, open decisions | a milestone check passes or a blocker appears |
+| `DECISIONS.md` | departures from the spec and readings of ambiguous lines | any time the build differs from the spec |
+| `FINDINGS.md` | the decision rule (frozen), later the results | only through `lir analyze` after M6; never edit the decision rule |
+
+Add a file under `notes/` when a milestone needs working notes too long for `PROGRESS.md`, and link it from there.
+
+## Spec map
+
+Line numbers hold while the spec file is unedited. Headings are the stable reference.
+
+| Section | Lines |
+| --- | --- |
+| Scope, defaults, decisions for Skye | 44-79 |
+| Setup: environment, models, stages, outputs | 81-132 |
+| Default `config.yaml`, repo layout | 134-202 |
+| Data | 204-244 |
+| Method (1 pair, 2 fit, 3 patch, 4 controls, 5 layers, 6 isolated swap) | 246-307 |
+| Metrics and the token table | 309-350 |
+| Analysis: anatomy, ledger, decision rule, ladder | 352-394 |
+| Milestones and acceptance checks | 396-436 |
+| Explorer | 438-460 |
+| Write-up | 462-485 |
+| Pitfalls | 487-501 |
+| Stretch goals | 503-513 |
+| Appendix A (toy), Appendix B (sources) | 515-668 |
+
+| Milestone | Read |
+| --- | --- |
+| M1 corpus | Data; Outputs table; `corpus` and `punct` config |
+| M2 models and pairing | Setup > Models; Method 1 and 3; Pitfalls |
+| M3 sweep and extract | Outputs table; Method 2 (`standardize`) and 5; Pitfalls |
+| M4 fit | Method 2 and 4 |
+| M5 evaluate | Method 3, 4 and 6; Metrics; Explorer > Data contract; Pitfalls |
+| M6 analyze | Analysis; Metrics > Per class; Write-up |
+| M7 explorer | Explorer |
+| M8 write-up | Write-up; Appendix B |
+
+## Commands
+
+```bash
+source .venv/bin/activate            # Python 3.12, made with: uv venv --python 3.12 .venv
+uv pip install -e .                  # exact pins live in pyproject.toml
+pytest                               # all tests
+pytest tests/test_toy_keyring.py     # the M0 acceptance check
+python tests/test_toy_keyring.py     # print the Appendix A table
+lir --help                           # one command per stage
+```
+
+## Conventions
+
+- Code lives in `src/lir/`, one module per stage as in the spec's layout. `config.py` and `manifest.py` are shared by every stage.
+- A stage loads settings with `lir.config.load_config`, takes its seed from `cfg.seed`, writes under `cfg.run_dir`, and ends with `lir.manifest.update_manifest`.
+- A stage that is not built exits with status 2 through `cli._not_built`. Replace that call when the stage lands.
+- States are row vectors. A layer is a 0-based index into the decoder blocks. Position 0 is never fit, patched or scored.
+- Result files keep `doc_id` and character offsets, never text.
+
+## Things that are easy to get wrong
+
+- The spec's sources (TransLatent, Plato's Key, iKey and others) date from November and December 2026. Fetch them when a milestone needs them; do not write their code or numbers from memory. M2 ports `pair_positions` from `align_text.py` in github.com/poloclub/TransLatent, with its MIT notice.
+- `data/alphabet.txt` is Skye's to write. Do not create it. While it is absent, use the placeholder alphabet and label `punct` results provisional.
+- The decision rule in `FINDINGS.md` must be committed to git before `lir evaluate` first runs (M6 acceptance).
+- Commit only when Skye asks.

@@ -1,0 +1,119 @@
+"""Command-line entry point: one command per pipeline stage, ``lir <stage>``.
+
+Stages, in run order: corpus, sweep (optional), extract, fit, evaluate, analyze,
+export-site. Two auxiliary commands sit outside the run: rehydrate and serve.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from lir.config import ConfigError, load_config
+
+app = typer.Typer(
+    name="lir",
+    help="Lost in Rotation: measure what fails to cross when one model's states are rotated into another.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+ConfigOption = Annotated[Path, typer.Option("--config", "-c", help="Path to the config file.")]
+DEFAULT_CONFIG = Path("config.yaml")
+
+
+class ModelRole(str, Enum):
+    A = "A"
+    B = "B"
+
+
+class Direction(str, Enum):
+    A2B = "A2B"
+    B2A = "B2A"
+
+
+def _load(config: Path):
+    try:
+        return load_config(config)
+    except ConfigError as err:
+        typer.secho(f"config error: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
+
+
+def _not_built(stage: str, milestone: str, config: Path) -> None:
+    """Report a stage that a later milestone builds. Exits non-zero so no script mistakes it for a run."""
+    cfg = _load(config)
+    typer.echo(f"config ok: run_id={cfg.run_id} hash={cfg.hash[:12]}")
+    typer.secho(
+        f"`lir {stage}` is not built yet. It lands in milestone {milestone}. Nothing was run.",
+        fg=typer.colors.YELLOW,
+        err=True,
+    )
+    raise typer.Exit(code=2)
+
+
+@app.command()
+def corpus(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    """Stage 1 (CPU): build the mixed corpus of nine content classes."""
+    _not_built("corpus", "M1", config)
+
+
+@app.command()
+def sweep(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    """Stage 2 (GPU, optional): pick the layer pair on web validation documents."""
+    _not_built("sweep", "M3", config)
+
+
+@app.command()
+def extract(
+    model: Annotated[ModelRole, typer.Option("--model", "-m", help="Which model's states to write.")],
+    config: ConfigOption = DEFAULT_CONFIG,
+) -> None:
+    """Stage 3 (GPU): write one model's mid-layer states to disk."""
+    _not_built("extract", "M3", config)
+
+
+@app.command()
+def fit(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    """Stage 4 (CPU): pair positions and fit every map and control."""
+    _not_built("fit", "M4", config)
+
+
+@app.command()
+def evaluate(
+    direction: Annotated[Direction, typer.Option("--direction", "-d", help="Source to receiver.")],
+    config: ConfigOption = DEFAULT_CONFIG,
+) -> None:
+    """Stage 5 (GPU): run the patched forward passes and score every token."""
+    _not_built("evaluate", "M5", config)
+
+
+@app.command()
+def analyze(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    """Stage 6 (CPU): write the tables, the loss ledger and the figures."""
+    _not_built("analyze", "M6", config)
+
+
+@app.command("export-site")
+def export_site(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    """Stage 7 (CPU): write the explorer's JSON."""
+    _not_built("export-site", "M7", config)
+
+
+@app.command()
+def rehydrate(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    """Auxiliary: rebuild token text locally from doc ids and character offsets."""
+    _not_built("rehydrate", "M5", config)
+
+
+@app.command()
+def serve(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    """Auxiliary: local live mode for the explorer (POST /translate)."""
+    _not_built("serve", "M7", config)
+
+
+if __name__ == "__main__":
+    app()
