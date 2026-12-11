@@ -254,7 +254,8 @@ def test_accept_the_choice_follows_from_the_table(swept):
     chosen = sweep.choose(candidates)
     assert chosen["layers"] == record["chosen"]["layers"] and chosen["standardize"] == record["chosen"]["standardize"]
     assert abs(chosen["score"] - record["chosen"]["score"]) < 1e-9
-    assert len(candidates) == len(record["candidates"]) == 18
+    # One candidate per pair of swept depths and standardize setting: 18 under the spec's three depths.
+    assert len(candidates) == len(record["candidates"]) == len(depths["A"]) * len(depths["B"]) * len(sweep.standardize_candidates(cfg))
 
 
 def test_accept_the_sweep_read_only_web_validation_documents(swept):

@@ -94,9 +94,25 @@ def test_cli_lists_every_stage():
 
 
 def test_unbuilt_stage_exits_nonzero_and_writes_nothing(cfg_path):
-    result = CliRunner().invoke(app, ["evaluate", "--direction", "A2B", "--config", str(cfg_path)])
+    result = CliRunner().invoke(app, ["analyze", "--config", str(cfg_path)])
     assert result.exit_code == 2
-    assert "M5" in result.output
+    assert "M6" in result.output
+    assert not (cfg_path.parent / "runs").exists()
+
+
+def test_evaluate_fails_cleanly_without_maps(cfg_path):
+    result = CliRunner().invoke(app, ["evaluate", "--direction", "A2B", "--config", str(cfg_path)])
+    assert result.exit_code == 1
+    assert "evaluate failed" in result.output and "lir fit" in result.output
+    assert not (cfg_path.parent / "runs").exists()
+    result = CliRunner().invoke(app, ["evaluate", "--config", str(cfg_path)])
+    assert result.exit_code == 2 and "--direction" in result.output
+
+
+def test_rehydrate_fails_cleanly_without_a_token_table(cfg_path):
+    result = CliRunner().invoke(app, ["rehydrate", "--config", str(cfg_path)])
+    assert result.exit_code == 1
+    assert "rehydrate failed" in result.output and "lir evaluate" in result.output
     assert not (cfg_path.parent / "runs").exists()
 
 

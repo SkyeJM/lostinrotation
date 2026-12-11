@@ -1,113 +1,147 @@
 # Progress
 
-Last updated: 2026-12-11, end of M4.
+Last updated: 2026-12-11, end of M5.
 
-**Current state: M4 is built and its acceptance checks pass. Waiting for Skye's review before M5. M4 is not committed. The review has one decision that M5 cannot start without: see "Before M5" below.**
+**Current state: M5 is built and both directions have run on the eval documents. Every acceptance check passes except one: `randrot` recovers 0.404 on `web` when Qwen receives, over the limit of 0.15. That failure was expected, the limit is kept as written, and its cause is recorded (`DECISIONS.md`, D16). Skye reviewed M5 on 2026-12-11 and it is committed with this file. M6 is next.**
 
 ## Milestones
 
 - [x] **M0. Scaffold and toy test.** Committed as `d3e1c4d`.
 - [x] **M1. Corpus.** Committed as `c033439`.
 - [x] **M2. Models and pairing.** Committed as `c8d7589`.
-- [x] **M3. Sweep and extract.** Committed as `ae3cc17`. Layers frozen at block 7 of Qwen and block 10 of Granite, `standardize: none`.
-- [ ] **M4. Fit.** Built, awaiting review, not committed.
-- [ ] **M5. Evaluate.** Next.
-- [ ] **M6. Analyze.**
+- [x] **M3. Sweep and extract.** Committed as `ae3cc17`. It froze blocks 7 and 10; the pair was changed to half depth before M5 (D15).
+- [x] **M4. Fit.** Committed as `ec0d702`, at blocks 7 and 10. The maps were refit at blocks 14 and 20 for M5.
+- [x] **M5. Evaluate.** Reviewed on 2026-12-11 and committed. One check fails on record (D16).
+- [ ] **M6. Analyze.** Next.
 - [ ] **M7. Explorer.**
 - [ ] **M8. Write-up.**
 
-## M4 evidence (2026-12-11)
+## The layer switch (2026-12-11)
 
-`lir fit` runs on the CPU in 38 seconds and writes 750 MB under `runs/default/maps/`: for each direction the position pairs, the `global` and `pooled` maps, nine `local` and nine `flex` maps, and the controls.
+`layers.sweep` in `config.yaml` is `[0.5]`, so the pair is block 14 of Qwen and block 20 of Granite (D15). Everything downstream was rerun on this Mac before any eval document was read.
 
-| Check | Result |
-| --- | --- |
-| `R R^T` or `R^T R` equals the identity within 1e-5 | Pass for all 24 rotations: `global`, `pooled`, nine `local` and `randrot` in each direction. The largest departure is 5e-15 as fitted. A test repeats the check on the `float32` arrays as stored. |
-| On held-out `web` positions the `global` cosine beats the shuffled-pairing null, with both logged | Pass. Qwen into Granite: 0.609 against 0.030. Granite into Qwen: 0.710 against 0.038. The held-out positions are those of the 50 `web` validation documents. |
-| The `flex` penalty is logged for each class | Pass. It is 0.1 for every class except `punct`, in both directions. For `punct` it is 0.01, the smallest value in the spec's grid, so the best penalty for `punct` may lie below the grid. |
-
-Tests: 154 passed, 1 skipped (the TransLatent agreement test; the package is not installed).
-
-What the stage fit, from the manifest:
-
-| | Qwen into Granite | Granite into Qwen |
+| Stage | Time | Result |
 | --- | --- | --- |
-| Paired positions, all documents | 567,222 | 495,078 |
-| `global`: positions drawn from `web` fit | 30,000 of 37,369 | 30,000 of 31,740 |
-| `pooled`: every fit position | 278,046 | 242,685 |
-| `local`: classes that needed a draw | `web`, `wiki_en`, `french`, `punct` | `web`, `punct` |
-| Token ids in the `tokonly` table | 14,092 | 22,295 |
-| `flex` held-out R² at the chosen penalty | 0.46 to 0.70 by class | 0.55 to 0.76 by class |
-| Lowest paired share in any class and split | 0.9987 | 0.9994 |
-| Exact pairing rate by class | 0.77 (`french`) to 0.91 (`math`) | 0.88 (`code`, `punct`) to 0.99 (`math`) |
+| `lir sweep` | 100 s | Two candidates, `standardize` `none` and `diag`. It kept `none`: `global` recovery 0.612 into Granite and 0.938 into Qwen on `web` validation, mean 0.775, against 0.755 for `diag`. |
+| `lir extract` | 201 s and 324 s | 495,192 states for Qwen and 567,544 for Granite, the same counts as at the old layers. |
+| `lir fit` | 39 s | Held-out `web` cosine for `global`: 0.620 against a shuffled-pairing null of 0.042 into Granite, and 0.709 against 0.053 into Qwen. The `flex` penalty is 0.1 for every class except `punct`, where it is 0.01. The largest departure from orthonormality is 4.8e-15. |
 
-The stored `global` map reproduces the sweep. Patched into Granite on the validation documents it gives a loss of 4.4101 nats, the sweep's figure for the frozen pair.
+The M3 sweep over three depths is kept as `runs/default/results/sweep_three_depths.parquet`. Eval documents are now scored, so the pair is final and `lir sweep` refuses to run again in this run.
 
-## Before M5: the two acceptance checks at risk
+## M5 evidence (2026-12-11)
 
-M5 must pass three checks on `web`: `selfmap` equals `native`, `randrot` and `otherdoc` recover under 0.15, and `global` beats `tokonly`. With the maps fit, these can be previewed on the 50 `web` validation documents without reading any eval document. I ran that preview at the frozen layers, and again at half depth in a scratch run outside the repo.
+`lir evaluate` ran once per direction on MPS in `float16`: 3,579 seconds with Granite receiving and 2,083 with Qwen receiving. Both stage records in the manifest carry the same inputs (maps, states, seed, conditions) and the same decision-rule commit, `d3e1c4d`, made on 2026-12-10.
 
-Recovery on `web` validation, with the M4 maps and controls:
+| File under `runs/default/results/` | Rows | Size |
+| --- | --- | --- |
+| `tokens.parquet` | 515,903: 275,315 into Granite and 240,588 into Qwen, from 1,350 documents each | 60 MB |
+| `tokens_isolated.parquet` | 43,200: 16 positions in every document, both directions | 1.3 MB |
+| `gallery_preds.parquet` | 806,250: the first 30 documents of the 7 gallery classes, 10 conditions | 12 MB |
 
-| Condition | Blocks 7 and 10 (frozen) | | Blocks 14 and 20 (half depth) | |
-| --- | --- | --- | --- | --- |
-| | Qwen into Granite | Granite into Qwen | Qwen into Granite | Granite into Qwen |
-| `tokonly` | 0.682 | 0.680 | 0.537 | 0.699 |
-| `global` | 0.681 | 0.943 | 0.577 | 0.952 |
-| `pooled` | 0.677 | 0.941 | 0.575 | 0.951 |
-| `flex` (for `web`) | 0.673 | 0.936 | 0.568 | 0.960 |
-| `randrot` | 0.111 | 0.217 | -0.123 | 0.395 |
-| `otherdoc` | -0.350 | -0.303 | -0.610 | 0.036 |
-| `selfmap` | 1.000 | 1.000 | 1.000 | 1.000 |
+Acceptance, all figures on `web` eval documents:
 
-- **`global` against `tokonly`, from Qwen into Granite.** At the frozen layers it is a tie that leans the wrong way: 4.410 nats against 4.401. At half depth `global` leads by 0.04. The gap closed since the M3 review because the token table is now built from all nine classes, as M5's will be.
-- **`randrot`, from Granite into Qwen.** It recovers 0.22 at the frozen layers and 0.39 at half depth, over the 0.15 limit at both. The cause is the floor, not the control. Gaussian noise of the same norm, which knows nothing about the document, scores the same as `randrot` (9.30 against 9.36 nats at block 7). The constant `mean` state costs Qwen 11.3 nats at block 7 and 14.8 at block 14, and a uniform guess over its vocabulary costs 11.9. So for Qwen the floor sits at or below chance, and anything that varies by position clears it.
-- **`flex` is below `local` on `web`** in three of the four cells. The Pitfalls table names two causes, and both fixes are in place: the penalty is chosen on held-out fit documents and the output is rescaled. The ridge prediction without the rescaling scores about the same, so the rescaling is not what costs.
+| Check | Qwen into Granite | Granite into Qwen |
+| --- | --- | --- |
+| `selfmap` loss equals `native` loss | Pass. The largest class gap is 0.00009 nats (`poetry`). | Pass. The largest class gap is 0.00001 nats (`code`); seven classes match exactly. |
+| `randrot` recovers under 0.15 | Pass: -0.108 | **Fail: 0.404.** Recorded with its cause in D16. |
+| `otherdoc` recovers under 0.15 | Pass: -0.608 | Pass: 0.039 |
+| `global` beats `tokonly` | Pass: 0.608 against 0.537. The loss gap is 0.47 nats, 95% interval 0.35 to 0.60. | Pass: 0.952 against 0.696. The loss gap is 3.21 nats, interval 3.07 to 3.37. |
 
-These are validation documents. The eval documents may differ, but there are three times as many of them and nothing suggests they will.
+Tests: 193 passed, 1 skipped (the TransLatent agreement test; the package is not installed), 1 expected failure (the `randrot` check above, marked strict). `lir rehydrate` wrote all 515,903 rows with their text to `runs/default/rehydrated/`, which git ignores.
 
-The preview came from two scratch scripts that are not in the repo, `maps_check.py` and `floor_check.py`, run against `runs/default/` and against a half-depth copy of the run in the session's scratch directory. M5 computes the same quantities on eval documents and supersedes them.
+Recovery by class, from the stage's report. Losses are in nats.
+
+Qwen into Granite:
+
+| Class | native | mean | tokonly | global | pooled | local | flex | randrot | otherdoc |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `web` | 1.934 | 8.564 | 0.537 | 0.608 | 0.607 | 0.608 | 0.599 | -0.108 | -0.608 |
+| `wiki_en` | 1.706 | 8.665 | 0.571 | 0.568 | 0.577 | 0.578 | 0.564 | -0.193 | -0.514 |
+| `code` | 1.520 | 10.147 | 0.607 | 0.665 | 0.768 | 0.795 | 0.799 | -0.166 | -0.108 |
+| `math` | 0.634 | 8.536 | 0.716 | 0.715 | 0.776 | 0.777 | 0.773 | -0.147 | -0.272 |
+| `dialogue` | 1.160 | 7.618 | 0.660 | 0.709 | 0.763 | 0.766 | 0.763 | -0.156 | -0.582 |
+| `french` | 1.624 | 9.707 | 0.627 | 0.534 | 0.626 | 0.632 | 0.626 | -0.271 | -0.281 |
+| `structured` | 1.916 | 9.974 | 0.799 | 0.653 | 0.778 | 0.778 | 0.803 | -0.275 | -0.106 |
+| `poetry` | 2.836 | 8.184 | 0.535 | 0.532 | 0.563 | 0.575 | 0.574 | -0.217 | -0.489 |
+| `punct` | 3.940 | 9.701 | 0.972 | 0.677 | 0.914 | 0.928 | 0.941 | -0.440 | 0.568 |
+
+Granite into Qwen:
+
+| Class | native | mean | tokonly | global | pooled | local | flex | randrot | otherdoc |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `web` | 2.337 | 14.873 | 0.696 | 0.952 | 0.951 | 0.952 | 0.961 | 0.404 | 0.039 |
+| `wiki_en` | 2.229 | 14.278 | 0.731 | 0.933 | 0.946 | 0.947 | 0.957 | 0.251 | 0.007 |
+| `code` | 1.650 | 14.462 | 0.683 | 0.824 | 0.905 | 0.929 | 0.935 | 0.166 | 0.100 |
+| `math` | 0.508 | 12.768 | 0.796 | 0.884 | 0.924 | 0.928 | 0.942 | 0.184 | 0.039 |
+| `dialogue` | 1.406 | 15.212 | 0.850 | 0.960 | 0.969 | 0.975 | 0.984 | 0.437 | 0.127 |
+| `french` | 2.195 | 15.603 | 0.774 | 0.669 | 0.934 | 0.935 | 0.944 | 0.133 | 0.085 |
+| `structured` | 2.540 | 13.742 | 0.886 | 0.841 | 0.935 | 0.949 | 0.963 | 0.018 | 0.015 |
+| `poetry` | 3.882 | 15.449 | 0.803 | 0.955 | 0.961 | 0.965 | 0.976 | 0.437 | 0.284 |
+| `punct` | 4.041 | 14.585 | 0.984 | 0.841 | 0.962 | 0.971 | 0.986 | 0.319 | 0.759 |
+
+`selfmap` recovers 1.000 in every cell. On `web`, `local` equals `global` by construction. The `mean` floor is more than 0.5 nats above `native` in every class, so recovery is reportable everywhere. Fidelity is within 0.04 of recovery for every condition and class.
+
+## Pitfalls checked
+
+| Symptom in the spec's table | What the run shows |
+| --- | --- |
+| Recovery near zero in every class | No. `global` recovers 0.53 to 0.96. |
+| Patched loss far above the `mean` floor | Only the two controls, into Granite, and not from scale. On `web` eval positions the translated states have the native norm: 14.43 against 14.41 into Granite and 57.2 against 58.5 into Qwen. `otherdoc` sits above the floor because confident states from the wrong document mislead more than a constant does. |
+| `selfmap` differs from `native` | No, see the acceptance table. |
+| NaN or infinity | None. The stage stops on one. |
+| Paired share or `exact` rate low | `exact` is 0.84 overall when Granite receives (0.78 in `french` to 0.91 in `math`) and 0.96 when Qwen receives. It is a column in the table for M6. |
+| `flex` worse than `local` | Yes, into Granite, in five classes: by 0.02 to 0.10 nats in `web`, `wiki_en`, `math`, `dialogue` and `french`, each with an interval that excludes zero. `flex` is ahead in `code`, `structured` and `punct`, and in every class into Qwen. Both of the spec's fixes are already in place (penalty chosen on held-out fit documents, output rescaled to the receiver's norm), so this stands as a result. The ledger's shape line will be negative for those five. |
+| Numbers change between runs | Model and dataset commits are pinned and every seed comes from the config. `float16` on MPS differs in the last digits between batch shapes. |
+
+## Things the review should know
+
+- **Recovery is not comparable between the two directions.** Qwen's `mean` floor costs 14.87 nats on `web`, 2.9 more than a uniform guess. Granite's costs 8.56, 2.2 less than one. In nats the gap between directions is still large: `global` leaves an excess of 2.60 nats a token into Granite and 0.61 into Qwen. M6's ledger works in nats, so it is not affected. D16 has the detail.
+- **`global` loses to `tokonly` outside `web` in several classes.** Into Granite: `french`, `structured` and `punct` clearly, and `wiki_en`, `math` and `poetry` are ties. Into Qwen: `french`, `structured` and `punct`. The M5 check is on `web` only and passes. In `punct` the next token depends almost only on the current one, so `tokonly` recovers 0.97 to 0.98 and context recovery divides by nearly zero (-10 and -9). M6 should not report context recovery for `punct`.
+- **`otherdoc` recovers 0.57 and 0.76 in `punct`.** Any `punct` document predicts another's tokens well. The check is on `web` only.
+- **One swapped state costs most of what swapping every state costs.** On `web`, at the isolated positions, the mean KL is 2.55 nats for one swapped state against 2.78 with every state swapped into Granite, and 0.39 against 0.66 into Qwen.
+- **`src_loss` is filled for 69% of rows into Granite and 79% into Qwen.** The manifest record for the first direction says `src_loss_filled: 0` because it ran before the other direction existed. The table is filled for both, and a test checks it.
+- **`tokens.parquet` is 60 MB.** GitHub accepts it and warns above 50 MB. It must stay under 100 MB.
+- **The Colab notebook is still a placeholder** (D5). All five GPU stages now exist, so it can be written once the repo has a remote.
 
 ## Waiting on Skye
 
-Raised by M4:
+Raised by M5:
 
-- [ ] **The layers, once more.** At blocks 7 and 10, M5's `global` beats `tokonly` check is a coin flip from Qwen into Granite. At half depth it has a 0.04 margin. A failed check after the eval run cannot be fixed by changing layers, because the pair is frozen once eval documents are scored. Switching to half depth now costs about 10 minutes of extraction and fitting. It needs a decision on how: a new `run_id` with no sweep, or a config setting that overrides the sweep.
-- [ ] **The `randrot` limit of 0.15.** It will fail from Granite into Qwen at either depth, for the reason above. The working rules say not to loosen a check, so this one is Skye's: keep it and record the failure as a finding about the floor, or restate it.
-- [ ] **Readings R20 to R27** in `DECISIONS.md`. The ones with consequences: `mean` and `tokonly` come from all nine classes (R20), and the shuffled-pairing null is a map fit on shuffled pairs (R23).
-- [ ] **Commit M4.**
+- [x] **D15 to D19 and R28 to R37** in `DECISIONS.md`. Raised at the M5 review and not objected to, so they stand as built. The ones with consequences: `otherdoc` uses the next document in the class, wrapped (R28); `src_loss` needs the same next-token characters, not only an exact pairing (R31, D17); the isolated swap scores each position alone in passes of four (R33).
+- [x] **`notes/randrot_floor_check.py`.** Kept at the M5 review (D19). It reruns the noise comparison behind D16 in under a minute.
 
 Still open from earlier:
 
-- [ ] **One pair for both directions, scored by the mean recovery** (R15), **`results/sweep.parquet`** (D13) and **`src/lir/sweep.py`** (D12). Raised at the M3 review and not objected to, so they stand as built.
-- [ ] **Start-rule rulings** (R11 and D11), **the `lir probe` command** (D10), **one document per book and per repository** (D7) and **relation as a property id** (R6). Raised at earlier reviews and not objected to.
-- [ ] **A remote for the repo.** The Colab notebook clones from a URL. It is planned for M5, when all five stages it runs exist (D5).
+- [ ] **Readings R20 to R27** from M4, and the earlier rulings (R6, R11, R15, D7, D10 to D13). Raised at earlier reviews and not objected to, so they stand as built.
+- [ ] **A remote for the repo.** Needed for the Colab notebook and for M8's fresh-clone check.
 - [ ] **Git identity.** No `user.name` or `user.email` is set, so commits carry a machine-derived address. Set them and rewrite the authors before the first push.
-- [ ] Put the ten-character alphabet in `data/alphabet.txt` on one line. `punct` is provisional until then. Afterwards rerun `lir corpus`, both extracts and `lir fit`; the sweep reads only `web` and stays valid.
+- [ ] Put the ten-character alphabet in `data/alphabet.txt` on one line. `punct` is provisional until then. Afterwards rerun `lir corpus`, both extracts, `lir fit` and both directions of `lir evaluate`, about two hours in all. The sweep reads only `web` and stays valid.
 - [ ] Choose the explorer's name and URL. Needed by M7.
 - [ ] Decide whether the replication pair is worth a paid GPU session. Stretch goal only.
 
-## Next: M5 evaluate
+## Next: M6 analyze
 
-Accept: `selfmap` loss equals `native` loss. On `web`, `randrot` and `otherdoc` recover under 0.15 and `global` beats `tokonly`. If that last check fails, work through Pitfalls before treating it as a result.
+Accept: ledger lines sum to `excess_global` within 1e-6; every number in `FINDINGS.md` is written by code from `tokens.parquet`; the decision-rule lines predate the eval run in the git history.
 
 Plan:
 
-1. `lir evaluate --direction A2B|B2A`: for each eval document, one forward pass of the receiver with one batch row per condition, and `tokens.parquet` with the loss, KL, top-1 agreement and cosine of every evaluated token. `score_rows` in `evaluate.py` already does the batched pass for the loss.
-2. `features.py`: `token_class`, `freq_bin`, `is_word_start`, `n_chars`, `ctx_tokens`, and `src_loss` where the pairing is exact.
-3. The isolated swap, 16 positions a document, to `tokens_isolated.parquet`.
-4. `gallery_preds.parquet`, `lir rehydrate`, and the explorer's data contract.
-5. The Colab notebook, if the repo has a remote by then.
-6. Before the first run, confirm that the decision rule in `FINDINGS.md` is committed. It has been since M0.
+1. `lir analyze` reads `tokens.parquet` only, through `lir.evaluate.read_table` and `summarize`.
+2. The class tables: recovery, context recovery, fidelity and excess for every condition, with 95% bootstrap intervals over documents (1,000 resamples).
+3. The ledger per class and direction: coverage, curvature, shape, residual. Then the decision rule, applied to each direction separately.
+4. The anatomy: `excess_global` and `kl_global` by class, `token_class`, `freq_bin`, `exact` and context band, and the ridge model of `log(1 + kl_global)`.
+5. The structure ladder on 2,000 paired eval positions per class, from the stored states.
+6. The source-knowledge check from `src_loss`.
+7. The size check: refit `pooled` on N positions and rescore it. This needs a GPU pass over the eval documents for one more condition, under half an hour a direction.
+8. Five figures, and the results section of `FINDINGS.md`, written by code. The decision-rule lines are not touched.
 
 ## Watch list
 
-- M5's run time. The sweep's patched passes took 1.1 seconds per document for Granite and 0.7 for Qwen, at nine rows a batch. M5 has 1,350 eval documents per direction at ten rows, so about 45 minutes for the main path on this Mac. The isolated swap adds 32 more rows per document.
+- The third M6 check is already on record: both `evaluate` stage records name the commit that holds the decision rule and its date.
+- `runs/<run_id>/manifest.json` sits outside `results/`, so it is not committed. M8 needs it in the release. Settle in M6 whether `lir analyze` copies it into `results/`.
 - The `flex` penalty for `punct` sits at the lower edge of the grid in both directions.
+- `punct` uses the placeholder alphabet. Every `punct` figure is provisional (`stages.corpus.punct_provisional` in the manifest).
 - The pins in `pyproject.toml` come from a macOS arm64 install. On Colab the same pins resolve to Linux CUDA wheels. Unverified until the notebook first runs.
-- `runs/<run_id>/manifest.json` sits outside `results/`, so it is not committed. M8 needs it in the release. Settle at M6 whether `lir analyze` copies it into `results/`.
 - `corpus.parquet`, `states/` and `maps/` are not committed. A fresh clone rebuilds them with `lir corpus`, `lir extract` and `lir fit`. Together they take 4.4 GB.
-- The exact pairing rate is 0.77 to 0.91 when Granite receives. Report both rates by class and keep `exact` as a covariate, as the Pitfalls table says.
-- A sweep on another machine could pick another pair where candidates are close. Here the lead over the runner-up is several times its bootstrap spread, and two runs on this Mac gave identical figures.
+- The spec's estimate of one to two hours of T4 time is unverified. On this Mac the whole pipeline takes about 1 hour 45 minutes, of which `lir evaluate` is 1 hour 34 minutes.
 - The repo's own licence file (MIT) is due at M8. The TransLatent notice sits in `src/lir/pairing.py`.
 - Hugging Face requests are unauthenticated. Setting `HF_TOKEN` raises the rate limits.

@@ -2,7 +2,7 @@
 
 Lost in Rotation measures what fails to cross when one language model's internal states are rotated into another model, and why.
 
-**Status: under construction.** The scaffold, the toy test, the corpus stage, the model hooks, the layer sweep, the extract stage and the fit stage exist (milestones M0 to M4). The layer pair is chosen on validation documents, both models' states are on disk and every map and control is fit. No eval document has been scored and there are no results yet. This README is a stub; the full version is written in milestone M8.
+**Status: under construction.** The scaffold, the toy test, the corpus stage, the model hooks, the layer sweep and the extract, fit and evaluate stages exist (milestones M0 to M5). The eval documents have been scored in both directions and the token table is in `runs/default/results/`. The analysis is not built, so there are no findings yet: `PROGRESS.md` has the raw recovery tables and the one acceptance check that fails. This README is a stub; the full version is written in milestone M8.
 
 ## The two-minute toy test
 
@@ -27,10 +27,11 @@ One command per stage. Each reads `config.yaml` and writes under `runs/<run_id>/
 | `lir sweep` (optional) | GPU | yes |
 | `lir extract --model A` and `--model B` | GPU | yes |
 | `lir fit` | CPU | yes |
-| `lir evaluate --direction A2B` and `--direction B2A` | GPU | no |
+| `lir evaluate --direction A2B` and `--direction B2A` | GPU | yes |
 | `lir analyze` | CPU | no |
 | `lir export-site` | CPU | no |
 | `lir probe` (setup checks, optional) | GPU or CPU | yes |
+| `lir rehydrate` (token text for local use) | CPU | yes |
 
 A command that is not built yet says so and exits with status 2.
 
@@ -40,3 +41,4 @@ A command that is not built yet says so and exits with status 2.
 - `PROGRESS.md`: which milestones are done and what comes next.
 - `DECISIONS.md`: every departure from the spec, with the reason.
 - `FINDINGS.md`: the decision rule, fixed before the eval run, and later the results.
+- `notes/randrot_floor_check.py`: a one-minute check behind one recorded failure (`DECISIONS.md`, D16). It is not a stage.

@@ -82,11 +82,12 @@ def _toy_run(tmp_path, monkeypatch, groups):
     def load(entry, role, device=None):
         return make_lm(model, role)
 
+    import lir.evaluate
     import lir.extract
     import lir.sweep
 
-    monkeypatch.setattr(lir.sweep, "load_lm", load)
-    monkeypatch.setattr(lir.extract, "load_lm", load)
+    for stage in (lir.sweep, lir.extract, lir.evaluate):
+        monkeypatch.setattr(stage, "load_lm", load)
     return cfg, model
 
 

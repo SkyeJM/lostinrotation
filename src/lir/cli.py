@@ -126,9 +126,22 @@ def fit(config: ConfigOption = DEFAULT_CONFIG) -> None:
 def evaluate(
     direction: Annotated[Direction, typer.Option("--direction", "-d", help="Source to receiver.")],
     config: ConfigOption = DEFAULT_CONFIG,
+    device: DeviceOption = None,
+    resume: Annotated[bool, typer.Option("--resume", help="Keep the classes an interrupted run finished.")] = False,
 ) -> None:
     """Stage 5 (GPU): run the patched forward passes and score every token."""
-    _not_built("evaluate", "M5", config)
+    cfg = _load(config)
+    from lir import evaluate as stage
+
+    try:
+        result = stage.run(cfg, direction.value, echo=typer.echo, device=device, resume=resume)
+    except stage.EvaluateError as err:
+        typer.secho(f"evaluate failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
+    for failure in result["failures"]:
+        typer.secho(f"check failed: {failure}", fg=typer.colors.RED, err=True)
+    if result["failures"]:
+        raise typer.Exit(code=1)
 
 
 @app.command()
@@ -146,7 +159,14 @@ def export_site(config: ConfigOption = DEFAULT_CONFIG) -> None:
 @app.command()
 def rehydrate(config: ConfigOption = DEFAULT_CONFIG) -> None:
     """Auxiliary: rebuild token text locally from doc ids and character offsets."""
-    _not_built("rehydrate", "M5", config)
+    cfg = _load(config)
+    from lir import evaluate as stage
+
+    try:
+        stage.rehydrate(cfg, echo=typer.echo)
+    except stage.EvaluateError as err:
+        typer.secho(f"rehydrate failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
 
 
 @app.command()

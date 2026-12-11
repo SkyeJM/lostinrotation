@@ -7,7 +7,7 @@ models:
 start_rule: probe              # probe | newline | tokenizer
 layers:
   relative_depth: 0.5          # used when the sweep is skipped
-  sweep: [0.25, 0.33, 0.5]
+  sweep: [0.5]                 # the spec's default is [0.25, 0.33, 0.5]; restricted on 2026-12-11 (DECISIONS.md, D15)
 map:
   standardize: sweep           # sweep | none | diag
   n_fit_positions: 30000

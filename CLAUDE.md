@@ -26,7 +26,7 @@ This repo is built from `Lost in Rotation build spec.md` (the spec). The spec is
 | `DECISIONS.md` | departures from the spec and readings of ambiguous lines | any time the build differs from the spec |
 | `FINDINGS.md` | the decision rule (frozen), later the results | only through `lir analyze` after M6; never edit the decision rule |
 
-Add a file under `notes/` when a milestone needs working notes too long for `PROGRESS.md`, and link it from there.
+Add a file under `notes/` when a milestone needs working notes too long for `PROGRESS.md`, and link it from there. `notes/` also holds `randrot_floor_check.py`, the rerunnable evidence for `DECISIONS.md` D16. A script there is not a stage: it writes nothing under `runs/` and is not run by `pytest`, so rerun it by hand after any change to the layers, the maps or the controls, and update its docstring and D16 if the figures move.
 
 ## Spec map
 
@@ -70,9 +70,12 @@ python tests/test_toy_keyring.py     # print the Appendix A table
 lir --help                           # one command per stage
 lir corpus                           # about 25 s, needs network; rerun gives the same bytes
 lir probe                            # about 30 s on MPS; start rule, patch identity, pairing, health
-lir sweep                            # about 6 min on MPS; freezes the layer pair and standardize in the manifest
+lir sweep                            # about 2 min on MPS at one depth; freezes the layer pair and standardize in the manifest
 lir extract --model A                # about 4 min on MPS, 1.4 GB; then --model B, about 6 min, 2.2 GB
 lir fit                              # about 40 s on CPU, 750 MB; pairs, four maps, controls, the M4 checks
+caffeinate -i lir evaluate --direction A2B   # about 60 min on MPS; then --direction B2A, about 35 min. --resume keeps finished classes
+lir rehydrate                        # token text for local use, written outside results/
+python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation documents, writes nothing; the evidence behind DECISIONS.md D16
 ```
 
 ## Conventions
@@ -92,6 +95,9 @@ lir fit                              # about 40 s on CPU, 750 MB; pairs, four ma
 - Read fitted maps with `lir.maps.load_map(cfg, direction, name, cls)`, the controls with `load_controls` and the paired positions with `load_pairs`. `pairs.parquet` carries `row_src` and `row_rcv`, the rows of the two states in their `.npy` files. Every map has `apply(states)`, which returns `float32`.
 - Fits go through `lir.maps.Moments`, sums that add across chunks and classes. Do not stack all nine classes in memory.
 - The manifest is written with sorted keys. Read class order from a stage's `classes` list or the config, not from the order of a mapping in the manifest.
+- Read the result tables with `lir.evaluate.read_table(cfg, name, direction)`, where `name` is `tokens`, `isolated` or `gallery`. `tokens.parquet` is 60 MB: keep it under GitHub's 100 MB file limit. Class numbers come from `lir.evaluate.summarize`: average within each document, then across documents.
+- `lir evaluate` scores one direction per run and keeps the other direction's rows. `src_loss` is the other direction's `loss_native`, so it is empty until both have run.
+- Token classes and frequency bins come from `lir.features`. They read the corpus text at a token's character span and need no tokenizer.
 - A stage that loads a model reads the corpus first, so a missing corpus fails before any download.
 - Tests that need a model use the `toy_run` fixture in `tests/conftest.py`: a tiny random model in both roles, a toy tokenizer and a small corpus in a temporary directory.
 - GPU stages run on this Mac's MPS device in `float16`. `LIR_DEVICE=cpu` or `--device cpu` forces CPU and `float32`.
@@ -102,5 +108,10 @@ lir fit                              # about 40 s on CPU, 750 MB; pairs, four ma
 - The spec's sources (TransLatent, Plato's Key, iKey and others) date from November and December 2026. Fetch them when a milestone needs them; do not write their code or numbers from memory. `lir.pairing.pair_positions` is ported from github.com/poloclub/TransLatent at commit `3ce7836`; clone it again to read more of it, and do not import its package.
 - Position 0 has a norm about 200 times the others in both models. One such state among thousands of ordinary ones collapses a fitted map. Check for outsized states wherever states are stored or fit (`lir.probe.outsized_states`).
 - `data/alphabet.txt` is Skye's to write. Do not create it. While it is absent, use the placeholder alphabet and label `punct` results provisional.
-- The decision rule in `FINDINGS.md` must be committed to git before `lir evaluate` first runs (M6 acceptance).
+- The decision rule in `FINDINGS.md` must be committed to git before `lir evaluate` first runs (M6 acceptance). `lir evaluate` refuses to run while `FINDINGS.md` is untracked or modified.
+- The layer pair is final: block 14 of Qwen and block 20 of Granite (`DECISIONS.md`, D15). Eval documents have been scored, so `lir sweep` refuses to run again in this run.
+- `lir evaluate --direction B2A` exits with status 1 because one M5 check fails: `randrot` recovers more than 0.15 on `web`. The failure is on record with its cause (`DECISIONS.md`, D16) and its test is a strict expected failure. Do not loosen the limit or drop the test.
+- Qwen's `mean` floor is worse than a uniform guess, so recovery into Qwen reads high. Compare the two directions in nats (excess loss), not in recovery (D16).
+- `float16` on MPS is not bit-identical between batch shapes. Compare losses with a tolerance, never with `==`.
+- A long GPU stage dies if the Mac sleeps. Start it under `caffeinate -i`.
 - Commit only when Skye asks.

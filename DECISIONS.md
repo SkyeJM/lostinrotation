@@ -10,8 +10,8 @@ The spec was handed over in this directory. The distribution is still named `los
 **D2. Two modules beyond the spec's layout: `src/lir/config.py` and `src/lir/manifest.py`.** (M0, 2026-12-10)
 Every stage loads the config and writes the manifest. The layout names no home for either, and putting them in `cli.py` would make the stage modules import the CLI.
 
-**D3. Test files beyond the layout: `tests/test_config.py`, `tests/test_corpus.py`, `tests/test_probe.py`, `tests/test_sweep.py`, `tests/test_extract.py` and `tests/conftest.py`.** (M0 to M3, 2026-12-10)
-The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote. The third covers the setup probe's statistics and decisions on synthetic data. The sweep and extract files run each stage end to end on a tiny random model, then run the M3 acceptance checks on the files the real stages wrote. `conftest.py` holds the toy tokenizer, the tiny model and the small run directory they share.
+**D3. Test files beyond the layout: `tests/test_config.py`, `tests/test_corpus.py`, `tests/test_probe.py`, `tests/test_sweep.py`, `tests/test_extract.py`, `tests/test_features.py`, `tests/test_evaluate.py` and `tests/conftest.py`.** (M0 to M5, 2026-12-11)
+The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote. The third covers the setup probe's statistics and decisions on synthetic data. The sweep and extract files run each stage end to end on a tiny random model, then run the M3 acceptance checks on the files the real stages wrote. `conftest.py` holds the toy tokenizer, the tiny model and the small run directory they share. In M5, `test_features.py` covers the token classes and frequency bins, and `test_evaluate.py` runs `lir evaluate` end to end on the tiny model and then runs the M5 acceptance checks on the real tables.
 
 **D4. `tests/test_toy_keyring.py` has a table printer after the Appendix A code.** (M0, 2026-12-10)
 The appendix code is unchanged. `python tests/test_toy_keyring.py` prints the appendix table so the port can be compared with the spec cell by cell.
@@ -54,6 +54,37 @@ It holds the mean loss of every `web` validation document under every sweep cond
 
 **D14. `index.parquet` has three columns beyond the spec's five: `class`, `split` and `row`.** (M3, 2026-12-10)
 They say which `.npy` file a state is in and at which row, so a reader never depends on row order to find a state.
+
+**D15. The layer pair is half depth, block 14 of Qwen and block 20 of Granite, set by restricting the sweep to depth 0.5.** (M5, 2026-12-11)
+The spec sweeps depths 0.25, 0.33 and 0.5 and keeps the pair with the highest `global` recovery. That sweep ran at M3 and chose block 7 of Qwen and block 10 of Granite: a mean recovery of 0.818, against 0.775 at half depth. At the M4 review a preview on the 50 `web` validation documents, with the M4 maps and the token table built from all nine classes, showed what that choice would cost. From Qwen into Granite at blocks 7 and 10, `tokonly` recovered 0.682 and `global` 0.681, so the translation added nothing to token identity. At half depth `global` led, 0.577 to 0.537. Skye chose half depth at that review, before any eval document was read. The choice still rests on patched loss alone.
+
+`layers.sweep` is now `[0.5]`. `lir sweep` still runs, still chooses `standardize` (it kept `none`) and still freezes the pair in the manifest. The M3 sweep's table is kept as `results/sweep_three_depths.parquet`. The preview came from scratch scripts that are not in the repo, and M5's results on eval documents replace it.
+
+**D16. One M5 acceptance check fails and stays failed: `randrot` recovers 0.404 on `web` when Qwen receives, over the limit of 0.15.** (M5, 2026-12-11)
+The limit is kept as the spec wrote it, as Skye asked. `lir evaluate --direction B2A` prints the failure and exits with status 1, the manifest lists it under `stages.evaluate_B2A.failures`, and its test is a strict expected failure, so a run in which the check passed would be flagged too. The other three control checks on `web` pass: `randrot` recovers -0.108 when Granite receives, and `otherdoc` recovers -0.608 into Granite and 0.039 into Qwen.
+
+The cause is the floor, not the control. Recovery is measured up from the loss under the constant `mean` state, and for Qwen at block 14 that state is not a neutral input.
+
+- Under `mean`, Qwen loses 14.87 nats a token on the `web` eval documents. A uniform guess over its 151,936 tokens would lose 11.93. Its top prediction matches the native one at 0.1% of positions. Under the same control Granite loses 8.56 nats, against 10.80 for a uniform guess, and matches at 4.3%.
+- Under `randrot`, Qwen loses 9.81 nats and matches at 3.1%. That is the level of a generic guess, about where Granite's `mean` state sits. It counts as a recovery of 0.404 only because the floor is 5 nats higher.
+- Noise does the same. On the 50 `web` validation documents, Gaussian noise placed at each position's distance from Qwen's mean recovers 0.428, and `randrot` recovers 0.395. The noise carries nothing about the document. Into Granite the two recover -0.037 and -0.123. `notes/randrot_floor_check.py` reruns this in under a minute (D19).
+
+So in this direction any state other than the mean itself clears the limit, and the check cannot tell a control that leaks from one that does not. Measuring from a uniform guess instead would not change the verdict: `randrot` would still recover 0.22, because a generic guess beats a uniform one.
+
+Two things follow for later milestones. Recovery into Qwen is measured from a floor 3 nats worse than chance, so the two directions should be compared in nats, as the ledger does, not in recovery. And `otherdoc` is the control that still tests something in this direction: real translated states from the wrong document recover 0.039.
+
+The figures on eval documents come from the manifest and `tokens.parquet`.
+
+**D17. `tokens.parquet` has one column beyond the spec's: `src_comparable`.** (M5, 2026-12-11)
+It is true where the pairing is exact and both tokenizers produce the same next token. That is the spec's condition for filling `src_loss`. Keeping it as a column lets `src_loss` be filled from the table alone (R31).
+
+**D18. `lir evaluate` has three safeguards the spec does not ask for.** (M5, 2026-12-11)
+- It refuses to run while `FINDINGS.md` is untracked or modified in git, and it records the commit that holds the decision rule. This makes the M6 check, that the rule predates the eval run, something the manifest can show.
+- It stops with an error if any loss or KL is not a number, and it refuses maps that were fit at other layers or before the states on record.
+- `--resume` keeps the classes an interrupted run finished. A direction takes 35 to 60 minutes on this Mac. Finished classes wait under `runs/<run_id>/work/`, which is removed when the tables are written.
+
+**D19. A directory beyond the layout, `notes/`, with one script: `notes/randrot_floor_check.py`.** (M5, 2026-12-11)
+The cause given in D16 rests on a comparison the pipeline does not make: `randrot` against noise that carries nothing about the document. The script makes that comparison on the `web` validation documents, so the cause can be checked again instead of taken from this file. It is not a stage. It reads the corpus, the stored states and the controls, loads each model once, prints one table and writes nothing. The test suite does not run it, because it needs both models. Its docstring holds what it needs, what it reads and the output of the run recorded in D16. Skye kept it at the M5 review.
 
 ## Readings
 
@@ -137,3 +168,33 @@ The spec describes `flex` as ridge "in place of the rotation", so it takes the r
 
 **R27. `lir fit` refuses stale states.** (M4, 2026-12-11)
 It stops if a model's states are from another block than the frozen one, or if `lir corpus` or `lir sweep` finished after the states were written.
+
+**R28. `otherdoc` writes the next eval document's `global` translation.** (M5, 2026-12-11)
+The next document is the next eval document of the same class in corpus order, and the last wraps to the first. Its translated states are written in order and repeated from the start when the current document is longer. TransLatent builds its other-document control the same way.
+
+**R29. `freq_bin` is a quintile over the tokens of the text, not over the distinct ids.** (M5, 2026-12-11)
+Each token of the `web` fit split is one observation whose value is the count of its id. An id's bin is the fifth of those observations its count falls in, so each bin holds about a fifth of the text. Ids with equal counts share a bin. Counting each id once would put most ids at a count of 1 and most tokens in the top bin, which would make the anatomy's frequency groups useless.
+
+**R30. Token classes are read from the document's text at the token's span.** (M5, 2026-12-11)
+Both tokenizers put a leading space inside the token's span, so a token's first character is the first one after any leading whitespace. A token starts a word when that character is a letter or digit and the character before it is not. `piece` is a token whose first character is a letter that follows a letter or digit. `other` takes what is left: a token that starts with a symbol and goes on with letters, such as `'s`, a word start in a script without case, and a token with an empty span.
+
+**R31. `src_loss` is the other direction's `loss_native`.** (M5, 2026-12-11)
+The spec fills it with the source model's own loss at the paired position, and also says each direction needs only its receiver on the GPU. The source's loss at a position is what the other direction measures as `loss_native` there. So each run of `lir evaluate` fills the column for every row whose source position the other direction has scored, and it stays empty until both directions have run. "The same next-token text" is read as: the two models' next tokens cover the same characters.
+
+**R32. `selfmap` equals `native` when each class's mean loss differs by at most 0.001 nats.** (M5, 2026-12-11)
+The spec gives no tolerance. M2's is 0.001 on the logits. The stored states are the model's own `float16` values, but `float16` arithmetic on MPS does not give the same last bit for a document run alone, as in `lir extract`, and as one row of ten. On `web` validation documents Qwen's two losses were identical and Granite's class mean differed by 0.0001 nats. The manifest also records the largest gap at any single token.
+
+**R33. The isolated swap.** (M5, 2026-12-11)
+The 16 positions are a seeded draw from the document's evaluated tokens, or all of them if there are fewer. Each is patched alone and only its own prediction is scored, against the native prediction from the main pass. Because nothing before the patched position changes, each pass stops at the last position it reads, and four positions share a pass, which saves compute without changing what is measured.
+
+**R34. KL, top-1 and the native columns.** (M5, 2026-12-11)
+`kl_c` is the sum over the vocabulary of `p_native * (log p_native - log p_c)`. `top1_c` is true when the two top predictions are the same token. The table has `kl_native` and `top1_native` because the spec lists the three scores for every condition. They are 0 and true in every row.
+
+**R35. `ctx_tokens` equals `pos`.** (M5, 2026-12-11)
+It counts every receiver token before the position, the start prefix included. Its lowest value is then 1, the lower edge of the spec's first context band.
+
+**R36. `gallery_preds.parquet` holds token ids and probabilities.** (M5, 2026-12-11)
+It has one row per evaluated token and condition for the first 30 eval documents of each gallery class, in corpus order, with the three most likely next tokens as ids. `lir export-site` will turn the ids into text in M7.
+
+**R37. One run of `lir evaluate` scores one direction, and the tables hold both.** (M5, 2026-12-11)
+A run replaces its own direction's rows and keeps the other's. If the other direction's rows were scored from other maps or settings, it drops them and says so. `lir rehydrate` writes the token table with a `text` column to `runs/<run_id>/rehydrated/`, outside the committed `results/`.

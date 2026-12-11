@@ -210,15 +210,23 @@ def patch(model: Any, layer: int, states: Any, mask: Any) -> Iterator[None]:
 # --------------------------------------------------------------------------- forward passes
 
 
-def forward(lm: LM, ids: Any) -> Any:
-    """Logits for a batch of token ids, (batch, seq, vocab) in float32. No gradients, no key-value cache."""
+def forward(lm: LM, ids: Any, at: Any = None) -> Any:
+    """Logits for a batch of token ids, (batch, seq, vocab) in float32. No gradients, no key-value cache.
+
+    ``at`` lists the positions to read, giving (batch, len(at), vocab). Reading
+    only the positions that will be scored keeps the logits of a wide
+    vocabulary out of memory.
+    """
     import torch
 
     ids = torch.as_tensor(ids, dtype=torch.long, device=lm.device)
     if ids.ndim == 1:
         ids = ids[None]
     with torch.inference_mode():
-        return lm.model(input_ids=ids, use_cache=False).logits.float()
+        logits = lm.model(input_ids=ids, use_cache=False).logits
+        if at is not None:
+            logits = logits[:, torch.as_tensor(at, dtype=torch.long, device=logits.device)]
+        return logits.float()
 
 
 def next_token_losses(logits: Any, ids: Any) -> Any:
