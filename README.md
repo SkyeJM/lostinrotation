@@ -2,7 +2,7 @@
 
 Lost in Rotation measures what fails to cross when one language model's internal states are rotated into another model, and why.
 
-**Status: under construction.** The scaffold, the toy test, the corpus stage, the model hooks, the layer sweep and the extract stage exist (milestones M0 to M3). The layer pair is chosen on validation documents and both models' states are on disk. No eval document has been scored and there are no results yet. This README is a stub; the full version is written in milestone M8.
+**Status: under construction.** The scaffold, the toy test, the corpus stage, the model hooks, the layer sweep, the extract stage and the fit stage exist (milestones M0 to M4). The layer pair is chosen on validation documents, both models' states are on disk and every map and control is fit. No eval document has been scored and there are no results yet. This README is a stub; the full version is written in milestone M8.
 
 ## The two-minute toy test
 
@@ -26,7 +26,7 @@ One command per stage. Each reads `config.yaml` and writes under `runs/<run_id>/
 | `lir corpus` | CPU | yes |
 | `lir sweep` (optional) | GPU | yes |
 | `lir extract --model A` and `--model B` | GPU | yes |
-| `lir fit` | CPU | no |
+| `lir fit` | CPU | yes |
 | `lir evaluate --direction A2B` and `--direction B2A` | GPU | no |
 | `lir analyze` | CPU | no |
 | `lir export-site` | CPU | no |

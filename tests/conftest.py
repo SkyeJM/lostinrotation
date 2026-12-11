@@ -68,13 +68,7 @@ def write_corpus(path: Path, groups: dict[tuple[str, str], int], seed: int = 0) 
     pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), path)
 
 
-@pytest.fixture
-def toy_run(tmp_path, monkeypatch):
-    """A config and a small web corpus in a temporary directory, with both roles served by one tiny model.
-
-    The same model plays A and B, so a state translated between equal layers
-    must come back as itself. Returns (cfg, model).
-    """
+def _toy_run(tmp_path, monkeypatch, groups):
     path = Path(shutil.copy(REPO_CONFIG, tmp_path / "config.yaml"))
     raw = yaml.safe_load(path.read_text())
     raw["start_rule"] = "newline"
@@ -82,7 +76,7 @@ def toy_run(tmp_path, monkeypatch):
     raw["map"]["n_fit_positions"] = 150
     path.write_text(yaml.safe_dump(raw))
     cfg = load_config(path)
-    write_corpus(cfg.run_dir / "corpus.parquet", {("web", "fit"): 8, ("web", "eval"): 3, ("web", "validation"): 3})
+    write_corpus(cfg.run_dir / "corpus.parquet", groups)
     model = tiny_model()
 
     def load(entry, role, device=None):
@@ -94,3 +88,20 @@ def toy_run(tmp_path, monkeypatch):
     monkeypatch.setattr(lir.sweep, "load_lm", load)
     monkeypatch.setattr(lir.extract, "load_lm", load)
     return cfg, model
+
+
+@pytest.fixture
+def toy_run(tmp_path, monkeypatch):
+    """A config and a small web corpus in a temporary directory, with both roles served by one tiny model.
+
+    The same model plays A and B, so a state translated between equal layers
+    must come back as itself. Returns (cfg, model).
+    """
+    return _toy_run(tmp_path, monkeypatch, {("web", "fit"): 8, ("web", "eval"): 3, ("web", "validation"): 3})
+
+
+@pytest.fixture
+def toy_run_two_classes(tmp_path, monkeypatch):
+    """``toy_run`` with a second class, for the maps that pool classes or are fit on one."""
+    groups = {("web", "fit"): 10, ("web", "eval"): 3, ("web", "validation"): 4, ("code", "fit"): 6, ("code", "eval"): 2}
+    return _toy_run(tmp_path, monkeypatch, groups)

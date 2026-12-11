@@ -108,7 +108,18 @@ def extract(
 @app.command()
 def fit(config: ConfigOption = DEFAULT_CONFIG) -> None:
     """Stage 4 (CPU): pair positions and fit every map and control."""
-    _not_built("fit", "M4", config)
+    cfg = _load(config)
+    from lir import maps as stage
+
+    try:
+        result = stage.run(cfg, echo=typer.echo)
+    except stage.FitError as err:
+        typer.secho(f"fit failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
+    for failure in result["failures"]:
+        typer.secho(f"check failed: {failure}", fg=typer.colors.RED, err=True)
+    if result["failures"]:
+        raise typer.Exit(code=1)
 
 
 @app.command()

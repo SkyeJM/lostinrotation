@@ -94,9 +94,9 @@ def test_cli_lists_every_stage():
 
 
 def test_unbuilt_stage_exits_nonzero_and_writes_nothing(cfg_path):
-    result = CliRunner().invoke(app, ["fit", "--config", str(cfg_path)])
+    result = CliRunner().invoke(app, ["evaluate", "--direction", "A2B", "--config", str(cfg_path)])
     assert result.exit_code == 2
-    assert "M4" in result.output
+    assert "M5" in result.output
     assert not (cfg_path.parent / "runs").exists()
 
 
@@ -105,6 +105,13 @@ def test_model_stages_fail_cleanly_without_a_corpus(cfg_path, command):
     result = CliRunner().invoke(app, [*command, "--config", str(cfg_path)])
     assert result.exit_code == 1
     assert "failed" in result.output and "lir corpus" in result.output
+    assert not (cfg_path.parent / "runs").exists()
+
+
+def test_fit_fails_cleanly_without_states(cfg_path):
+    result = CliRunner().invoke(app, ["fit", "--config", str(cfg_path)])
+    assert result.exit_code == 1
+    assert "fit failed" in result.output and "lir extract" in result.output
     assert not (cfg_path.parent / "runs").exists()
 
 

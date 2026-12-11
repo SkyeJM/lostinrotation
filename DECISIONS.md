@@ -113,3 +113,27 @@ The default candidate, half depth in both models with `standardize: none`, is li
 
 **R19. States that overflow `float16` send the whole model to `float32`.** (M3, 2026-12-10)
 The Pitfalls table says to store such a model's states as `float32`. `lir extract` checks every document. At the first state that is finite in `float32` and not in `float16`, it starts that model again and writes every file as `float32`. A state that is already non-finite as the model computed it stops the stage, with advice to load the model in `float32`. Neither case arose: both models are stored as `float16`.
+
+**R20. `mean` and `tokonly` come from every fit document of all nine classes.** (M4, 2026-12-11)
+The spec says "B's mean state" and "B's mean state for the current token id, from fit documents". Both are computed for the receiver over every position after 0 of every fit document, whatever its class, and whether or not the position pairs. The `mean` state is the overall mean that the token table shrinks toward. TransLatent defines both the same way, over its fit documents. The sweep used the `web` fit mean as its floor (R17), so its recoveries differ a little from M5's on `web`.
+
+**R21. The `flex` penalty search.** (M4, 2026-12-11)
+The held-out fifth is every fifth fit document of the class in corpus order: the fifth, the tenth and so on, 30 of 150. The ridge map is fit on the class's other `local` positions for each penalty and scored by squared error on the held-out ones, before any rescaling. The best penalty is then refit on all the `local` positions. TransLatent's ridge baseline works the same way, with a fourth held out. The search's record says when the best penalty is at an edge of the grid.
+
+**R22. The `flex` rescaling.** (M4, 2026-12-11)
+Each output is moved along its own direction from the receiver's mean until its distance from that mean equals the receiver's mean centered norm over the map's fit positions. This is TransLatent's `rescale` for its rescaled ridge baseline. Every `flex` state therefore has the same centered norm.
+
+**R23. The shuffled-pairing null.** (M4, 2026-12-11)
+The held-out `web` positions are the paired positions of the 50 `web` validation documents. The cosine is taken after subtracting the receiver's `mean` state, as in the Metrics section. The null is a `global` map fit on the same positions with the receiver's rows shuffled, scored on the same held-out pairs. TransLatent's shuffled control is built the same way. The stage also logs the true map scored against shuffled held-out targets, and the check requires the `global` cosine to beat both.
+
+**R24. `randrot` uses a corner of a uniformly random rotation.** (M4, 2026-12-11)
+A seeded orthogonal matrix of the larger width is drawn, and its first rows or columns give a matrix of the map's shape with orthonormal rows or columns. The means and the scale are the `global` map's.
+
+**R25. Maps are stored as `float32`.** (M4, 2026-12-11)
+Every sum, SVD and solve is in `float64`, as the spec requires for the SVD. The stored arrays are `float32`, which halves `maps/` to 750 MB. The orthonormality check runs on the arrays as stored.
+
+**R26. With `standardize: diag`, `flex` would run ridge on standardized coordinates.** (M4, 2026-12-11)
+The spec describes `flex` as ridge "in place of the rotation", so it takes the rotation's place inside the same standardization. This run froze `standardize: none`, so the path is covered by tests only.
+
+**R27. `lir fit` refuses stale states.** (M4, 2026-12-11)
+It stops if a model's states are from another block than the frozen one, or if `lir corpus` or `lir sweep` finished after the states were written.

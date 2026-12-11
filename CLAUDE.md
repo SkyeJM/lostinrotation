@@ -72,6 +72,7 @@ lir corpus                           # about 25 s, needs network; rerun gives th
 lir probe                            # about 30 s on MPS; start rule, patch identity, pairing, health
 lir sweep                            # about 6 min on MPS; freezes the layer pair and standardize in the manifest
 lir extract --model A                # about 4 min on MPS, 1.4 GB; then --model B, about 6 min, 2.2 GB
+lir fit                              # about 40 s on CPU, 750 MB; pairs, four maps, controls, the M4 checks
 ```
 
 ## Conventions
@@ -88,6 +89,9 @@ lir extract --model A                # about 4 min on MPS, 1.4 GB; then --model 
 - Take the layer pair and `standardize` from `lir.manifest.frozen_settings`, never from the config. It returns the swept choice when `lir sweep` has run and half depth otherwise, and it flags a sweep made under other settings as stale.
 - Read stored states with `lir.extract.load_states` (memory-mapped) and `load_index`. Row `i` of `<class>_<split>.npy` is the index row with that class, split and `row`. Position 0 is not stored.
 - Fit a rotation with `lir.maps.fit_rotation` and draw fit positions with `select_positions`, keyed by direction and class. Score patched rows with `lir.evaluate.score_rows`: one batch row per condition, None for the native row.
+- Read fitted maps with `lir.maps.load_map(cfg, direction, name, cls)`, the controls with `load_controls` and the paired positions with `load_pairs`. `pairs.parquet` carries `row_src` and `row_rcv`, the rows of the two states in their `.npy` files. Every map has `apply(states)`, which returns `float32`.
+- Fits go through `lir.maps.Moments`, sums that add across chunks and classes. Do not stack all nine classes in memory.
+- The manifest is written with sorted keys. Read class order from a stage's `classes` list or the config, not from the order of a mapping in the manifest.
 - A stage that loads a model reads the corpus first, so a missing corpus fails before any download.
 - Tests that need a model use the `toy_run` fixture in `tests/conftest.py`: a tiny random model in both roles, a toy tokenizer and a small corpus in a temporary directory.
 - GPU stages run on this Mac's MPS device in `float16`. `LIR_DEVICE=cpu` or `--device cpu` forces CPU and `float32`.
