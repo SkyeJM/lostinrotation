@@ -1,8 +1,8 @@
 # Progress
 
-Last updated: 2026-12-11, end of M5.
+Last updated: 2026-12-11, end of M6.
 
-**Current state: M5 is built and both directions have run on the eval documents. Every acceptance check passes except one: `randrot` recovers 0.404 on `web` when Qwen receives, over the limit of 0.15. That failure was expected, the limit is kept as written, and its cause is recorded (`DECISIONS.md`, D16). Skye reviewed M5 on 2026-12-11 and it is committed with this file. M6 is next.**
+**Current state: M6 is built and has run on the real results. `lir analyze` wrote `FINDINGS.md`, ten tables and five figures, and all three M6 acceptance checks pass. The decision rule reads One key when Granite receives and Mixed when Qwen receives. Skye reviewed M6 on 2026-12-11 and it is committed with this file. M7 is next.**
 
 ## Milestones
 
@@ -11,10 +11,54 @@ Last updated: 2026-12-11, end of M5.
 - [x] **M2. Models and pairing.** Committed as `c8d7589`.
 - [x] **M3. Sweep and extract.** Committed as `ae3cc17`. It froze blocks 7 and 10; the pair was changed to half depth before M5 (D15).
 - [x] **M4. Fit.** Committed as `ec0d702`, at blocks 7 and 10. The maps were refit at blocks 14 and 20 for M5.
-- [x] **M5. Evaluate.** Reviewed on 2026-12-11 and committed. One check fails on record (D16).
-- [ ] **M6. Analyze.** Next.
-- [ ] **M7. Explorer.**
+- [x] **M5. Evaluate.** Committed as `3a52f11`. One check fails on record (D16).
+- [x] **M6. Analyze.** Reviewed on 2026-12-11 and committed.
+- [ ] **M7. Explorer.** Next.
 - [ ] **M8. Write-up.**
+
+## M6 evidence (2026-12-11)
+
+What ran, all on this Mac:
+
+| Step | Time | Wrote |
+| --- | --- | --- |
+| `lir evaluate --direction A2B --size-check` | 519 s on MPS | `results/size_check.parquet`, 1,350 documents |
+| `lir evaluate --direction B2A --size-check` | 310 s on MPS | the same file, 1,350 more |
+| `lir analyze` | 35 s on CPU | `FINDINGS.md`; ten CSV tables in `results/tables/`; five PNG figures in `results/figures/`; `results/manifest.json` |
+
+Acceptance:
+
+| Check | Result |
+| --- | --- |
+| Ledger lines sum to `excess_global` within 1e-6 | Pass. The largest gap over 18 class and direction cells is 0.0 (`stages.analyze.ledger_sum_error`). A test recomputes the ledger from `tokens.parquet` and compares it with `ledger.csv`. |
+| Every number in `FINDINGS.md` is written by code from `tokens.parquet` | Pass, with three sources besides the token table, recorded in D22: run facts from the manifest, the size check and the structure ladder. A test copies `results/`, the config and `FINDINGS.md` to an empty directory, reruns `lir analyze` there, and gets the same bytes for `FINDINGS.md`, every table and every figure. |
+| The decision-rule lines predate the eval run in the git history | Pass. The rule was committed in `d3e1c4d` on 2026-12-10 and both eval runs started on 2026-12-11. The rule section of `FINDINGS.md` equals the committed one byte for byte, and `lir analyze` refuses to write if it does not. |
+
+Tests: 223 passed, 1 skipped (the TransLatent agreement test; the package is not installed), 1 expected failure (`randrot`, D16).
+
+The results, as `FINDINGS.md` has them:
+
+| | Qwen into Granite | Granite into Qwen |
+| --- | --- | --- |
+| Verdict | **One key** | **Mixed** |
+| Classes with curvature under 10% of `excess_global` (one key needs 7) | 9 of 9 | 6 of 9. Over: `code` 13.5%, `dialogue` 13.3%, `poetry` 10.3%. |
+| Classes with curvature over 25% (keyring needs 3) | 0 | 0 |
+| `excess_global`, mean over classes | 2.616 nats | 1.562 nats |
+| Of that: coverage, curvature, shape, residual | 21%, 2%, 0%, 76% | 55%, 6%, 8%, 31% |
+| Inexactly paired tokens: share of tokens, share of that excess | 16%, 60% | 4%, 21% |
+| Size check: largest move in recovery (limit 0.02) | -0.007, `code` | -0.003, `wiki_en` |
+
+## Things the review should know
+
+- **The Mixed verdict is narrow.** `poetry` is at 10.3% against a line of 10%. Its curvature is 0.053 nats, with an interval of 0.036 to 0.073. One more class under the line would read One key. No class in either direction is near 25%. In nats, curvature is small everywhere: the largest is 0.31 nats, for `code` into Qwen.
+- **Most of the loss into Granite sits where the tokenizers disagree.** A receiver position pairs with the last source token that ends at or before it. Where the two do not end together, the source state was computed before the source had read all of the receiver's token. On `web`, `global` leaves 0.56 nats on exactly paired tokens into Granite and 0.47 into Qwen, and 12.7 and 10.3 on the others. That is worse than the `mean` floor. Granite's tokens split where Qwen's do not for 16% of its eval tokens; the reverse holds for 4%. So the gap between the two directions that M5 showed is mostly a pairing effect, and so is most of the residual into Granite (65% to 82% of it in eight classes). The spec asks for `exact` as an anatomy group. The table `pairing.csv` and the section "Where the pairing is inexact" go further and were not asked for (D23).
+- **Shape is negative in five classes into Granite**, because `flex` scores worse than `local` there (see Pitfalls). The ledger reports it as measured.
+- **The size check is a GPU pass**, not part of `lir analyze` (D20). It passes in both directions, and the rule reads the same with the refit in `pooled`'s place.
+- **Context recovery is not reported for `punct`** (R38). Its `tokonly` floor is within 0.2 nats of `native`.
+- **The source-knowledge share is 0.02 to 0.60 by class**, and is left out for `punct`, where `flex` beats `native` on the comparable tokens (R45).
+- **The ladder keeps all three rungs in every class.** The lowest scores above their nulls are 0.35 (10-NN overlap, `poetry` into Granite), 0.59 (CKA) and 0.42 (cosine after `local`, `punct` into Granite). No class points to shape or to residual by the spec's reading.
+- **The limits in `FINDINGS.md` quote no figure from another work yet** (R46). The comparison with Plato's Imprint comes with the write-up in M8, when the sources are fetched.
+- **`FINDINGS.md` is now a generated file.** `lir analyze` rewrites all of it except the decision-rule section. `lir evaluate` refuses to run while `FINDINGS.md` has uncommitted changes, so commit what `lir analyze` wrote before any rerun of the eval.
 
 ## The layer switch (2026-12-11)
 
@@ -30,56 +74,18 @@ The M3 sweep over three depths is kept as `runs/default/results/sweep_three_dept
 
 ## M5 evidence (2026-12-11)
 
-`lir evaluate` ran once per direction on MPS in `float16`: 3,579 seconds with Granite receiving and 2,083 with Qwen receiving. Both stage records in the manifest carry the same inputs (maps, states, seed, conditions) and the same decision-rule commit, `d3e1c4d`, made on 2026-12-10.
-
-| File under `runs/default/results/` | Rows | Size |
-| --- | --- | --- |
-| `tokens.parquet` | 515,903: 275,315 into Granite and 240,588 into Qwen, from 1,350 documents each | 60 MB |
-| `tokens_isolated.parquet` | 43,200: 16 positions in every document, both directions | 1.3 MB |
-| `gallery_preds.parquet` | 806,250: the first 30 documents of the 7 gallery classes, 10 conditions | 12 MB |
+`lir evaluate` ran once per direction on MPS in `float16`: 3,579 seconds with Granite receiving and 2,083 with Qwen receiving. Both stage records carry the same inputs and the same decision-rule commit, `d3e1c4d`. `tokens.parquet` has 515,903 rows (60 MB), `tokens_isolated.parquet` 43,200 and `gallery_preds.parquet` 806,250. The per-class recovery tables are now in `FINDINGS.md`.
 
 Acceptance, all figures on `web` eval documents:
 
 | Check | Qwen into Granite | Granite into Qwen |
 | --- | --- | --- |
-| `selfmap` loss equals `native` loss | Pass. The largest class gap is 0.00009 nats (`poetry`). | Pass. The largest class gap is 0.00001 nats (`code`); seven classes match exactly. |
+| `selfmap` loss equals `native` loss | Pass. The largest class gap is 0.00009 nats (`poetry`). | Pass. The largest class gap is 0.00001 nats (`code`). |
 | `randrot` recovers under 0.15 | Pass: -0.108 | **Fail: 0.404.** Recorded with its cause in D16. |
 | `otherdoc` recovers under 0.15 | Pass: -0.608 | Pass: 0.039 |
-| `global` beats `tokonly` | Pass: 0.608 against 0.537. The loss gap is 0.47 nats, 95% interval 0.35 to 0.60. | Pass: 0.952 against 0.696. The loss gap is 3.21 nats, interval 3.07 to 3.37. |
+| `global` beats `tokonly` | Pass: 0.608 against 0.537 | Pass: 0.952 against 0.696 |
 
-Tests: 193 passed, 1 skipped (the TransLatent agreement test; the package is not installed), 1 expected failure (the `randrot` check above, marked strict). `lir rehydrate` wrote all 515,903 rows with their text to `runs/default/rehydrated/`, which git ignores.
-
-Recovery by class, from the stage's report. Losses are in nats.
-
-Qwen into Granite:
-
-| Class | native | mean | tokonly | global | pooled | local | flex | randrot | otherdoc |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `web` | 1.934 | 8.564 | 0.537 | 0.608 | 0.607 | 0.608 | 0.599 | -0.108 | -0.608 |
-| `wiki_en` | 1.706 | 8.665 | 0.571 | 0.568 | 0.577 | 0.578 | 0.564 | -0.193 | -0.514 |
-| `code` | 1.520 | 10.147 | 0.607 | 0.665 | 0.768 | 0.795 | 0.799 | -0.166 | -0.108 |
-| `math` | 0.634 | 8.536 | 0.716 | 0.715 | 0.776 | 0.777 | 0.773 | -0.147 | -0.272 |
-| `dialogue` | 1.160 | 7.618 | 0.660 | 0.709 | 0.763 | 0.766 | 0.763 | -0.156 | -0.582 |
-| `french` | 1.624 | 9.707 | 0.627 | 0.534 | 0.626 | 0.632 | 0.626 | -0.271 | -0.281 |
-| `structured` | 1.916 | 9.974 | 0.799 | 0.653 | 0.778 | 0.778 | 0.803 | -0.275 | -0.106 |
-| `poetry` | 2.836 | 8.184 | 0.535 | 0.532 | 0.563 | 0.575 | 0.574 | -0.217 | -0.489 |
-| `punct` | 3.940 | 9.701 | 0.972 | 0.677 | 0.914 | 0.928 | 0.941 | -0.440 | 0.568 |
-
-Granite into Qwen:
-
-| Class | native | mean | tokonly | global | pooled | local | flex | randrot | otherdoc |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `web` | 2.337 | 14.873 | 0.696 | 0.952 | 0.951 | 0.952 | 0.961 | 0.404 | 0.039 |
-| `wiki_en` | 2.229 | 14.278 | 0.731 | 0.933 | 0.946 | 0.947 | 0.957 | 0.251 | 0.007 |
-| `code` | 1.650 | 14.462 | 0.683 | 0.824 | 0.905 | 0.929 | 0.935 | 0.166 | 0.100 |
-| `math` | 0.508 | 12.768 | 0.796 | 0.884 | 0.924 | 0.928 | 0.942 | 0.184 | 0.039 |
-| `dialogue` | 1.406 | 15.212 | 0.850 | 0.960 | 0.969 | 0.975 | 0.984 | 0.437 | 0.127 |
-| `french` | 2.195 | 15.603 | 0.774 | 0.669 | 0.934 | 0.935 | 0.944 | 0.133 | 0.085 |
-| `structured` | 2.540 | 13.742 | 0.886 | 0.841 | 0.935 | 0.949 | 0.963 | 0.018 | 0.015 |
-| `poetry` | 3.882 | 15.449 | 0.803 | 0.955 | 0.961 | 0.965 | 0.976 | 0.437 | 0.284 |
-| `punct` | 4.041 | 14.585 | 0.984 | 0.841 | 0.962 | 0.971 | 0.986 | 0.319 | 0.759 |
-
-`selfmap` recovers 1.000 in every cell. On `web`, `local` equals `global` by construction. The `mean` floor is more than 0.5 nats above `native` in every class, so recovery is reportable everywhere. Fidelity is within 0.04 of recovery for every condition and class.
+Still true from the M5 review: recovery is not comparable between the two directions, because Qwen's `mean` floor is worse than a uniform guess (D16); `global` loses to `tokonly` outside `web` in `french`, `structured` and `punct`; one swapped state costs most of what swapping every state costs.
 
 ## Pitfalls checked
 
@@ -93,55 +99,43 @@ Granite into Qwen:
 | `flex` worse than `local` | Yes, into Granite, in five classes: by 0.02 to 0.10 nats in `web`, `wiki_en`, `math`, `dialogue` and `french`, each with an interval that excludes zero. `flex` is ahead in `code`, `structured` and `punct`, and in every class into Qwen. Both of the spec's fixes are already in place (penalty chosen on held-out fit documents, output rescaled to the receiver's norm), so this stands as a result. The ledger's shape line will be negative for those five. |
 | Numbers change between runs | Model and dataset commits are pinned and every seed comes from the config. `float16` on MPS differs in the last digits between batch shapes. |
 
-## Things the review should know
-
-- **Recovery is not comparable between the two directions.** Qwen's `mean` floor costs 14.87 nats on `web`, 2.9 more than a uniform guess. Granite's costs 8.56, 2.2 less than one. In nats the gap between directions is still large: `global` leaves an excess of 2.60 nats a token into Granite and 0.61 into Qwen. M6's ledger works in nats, so it is not affected. D16 has the detail.
-- **`global` loses to `tokonly` outside `web` in several classes.** Into Granite: `french`, `structured` and `punct` clearly, and `wiki_en`, `math` and `poetry` are ties. Into Qwen: `french`, `structured` and `punct`. The M5 check is on `web` only and passes. In `punct` the next token depends almost only on the current one, so `tokonly` recovers 0.97 to 0.98 and context recovery divides by nearly zero (-10 and -9). M6 should not report context recovery for `punct`.
-- **`otherdoc` recovers 0.57 and 0.76 in `punct`.** Any `punct` document predicts another's tokens well. The check is on `web` only.
-- **One swapped state costs most of what swapping every state costs.** On `web`, at the isolated positions, the mean KL is 2.55 nats for one swapped state against 2.78 with every state swapped into Granite, and 0.39 against 0.66 into Qwen.
-- **`src_loss` is filled for 69% of rows into Granite and 79% into Qwen.** The manifest record for the first direction says `src_loss_filled: 0` because it ran before the other direction existed. The table is filled for both, and a test checks it.
-- **`tokens.parquet` is 60 MB.** GitHub accepts it and warns above 50 MB. It must stay under 100 MB.
-- **The Colab notebook is still a placeholder** (D5). All five GPU stages now exist, so it can be written once the repo has a remote.
-
 ## Waiting on Skye
 
-Raised by M5:
+Raised by M6:
 
-- [x] **D15 to D19 and R28 to R37** in `DECISIONS.md`. Raised at the M5 review and not objected to, so they stand as built. The ones with consequences: `otherdoc` uses the next document in the class, wrapped (R28); `src_loss` needs the same next-token characters, not only an exact pairing (R31, D17); the isolated swap scores each position alone in passes of four (R33).
-- [x] **`notes/randrot_floor_check.py`.** Kept at the M5 review (D19). It reruns the noise comparison behind D16 in under a minute.
+- [x] **D20 to D23 and R38 to R46** in `DECISIONS.md`. Raised at the M6 review and not objected to, so they stand as built. The ones with consequences: the size check is a flag on `lir evaluate` and writes its own table (D20); `results/` now holds tables, figures and a copy of the manifest (D21); three kinds of number in `FINDINGS.md` do not come from `tokens.parquet` (D22); the curvature share is signed and the keyring interval is the one in nats (R39).
 
 Still open from earlier:
 
-- [ ] **Readings R20 to R27** from M4, and the earlier rulings (R6, R11, R15, D7, D10 to D13). Raised at earlier reviews and not objected to, so they stand as built.
+- [ ] **Readings and rulings from M0 to M5.** Raised at earlier reviews and not objected to, so they stand as built.
 - [ ] **A remote for the repo.** Needed for the Colab notebook and for M8's fresh-clone check.
 - [ ] **Git identity.** No `user.name` or `user.email` is set, so commits carry a machine-derived address. Set them and rewrite the authors before the first push.
-- [ ] Put the ten-character alphabet in `data/alphabet.txt` on one line. `punct` is provisional until then. Afterwards rerun `lir corpus`, both extracts, `lir fit` and both directions of `lir evaluate`, about two hours in all. The sweep reads only `web` and stays valid.
-- [ ] Choose the explorer's name and URL. Needed by M7.
+- [ ] Put the ten-character alphabet in `data/alphabet.txt` on one line. `punct` is provisional until then. Afterwards rerun `lir corpus`, both extracts, `lir fit`, both directions of `lir evaluate`, both size checks and `lir analyze`, about two hours in all. The sweep reads only `web` and stays valid.
+- [ ] **Choose the explorer's name and URL, and its visual design.** Needed by M7. The spec leaves the design to Skye.
 - [ ] Decide whether the replication pair is worth a paid GPU session. Stretch goal only.
 
-## Next: M6 analyze
+## Next: M7 explorer
 
-Accept: ledger lines sum to `excess_global` within 1e-6; every number in `FINDINGS.md` is written by code from `tokens.parquet`; the decision-rule lines predate the eval run in the git history.
+Accept: `npm run build` succeeds; the built site works with no network; every gallery passage shows its source credit.
 
 Plan:
 
-1. `lir analyze` reads `tokens.parquet` only, through `lir.evaluate.read_table` and `summarize`.
-2. The class tables: recovery, context recovery, fidelity and excess for every condition, with 95% bootstrap intervals over documents (1,000 resamples).
-3. The ledger per class and direction: coverage, curvature, shape, residual. Then the decision rule, applied to each direction separately.
-4. The anatomy: `excess_global` and `kl_global` by class, `token_class`, `freq_bin`, `exact` and context band, and the ridge model of `log(1 + kl_global)`.
-5. The structure ladder on 2,000 paired eval positions per class, from the stored states.
-6. The source-knowledge check from `src_loss`.
-7. The size check: refit `pooled` on N positions and rescore it. This needs a GPU pass over the eval documents for one more condition, under half an hour a direction.
-8. Five figures, and the results section of `FINDINGS.md`, written by code. The decision-rule lines are not touched.
+1. `lir export-site` writes `site/public/data/summary.json` from the tables under `results/tables/`, and one `passages/<class>.json` for each of the 7 gallery classes with up to 30 passages. Token text comes from the corpus at each token's character span. The top-3 predictions are ids in `gallery_preds.parquet` and need each receiver's tokenizer to become text (R36). Each file stays under 1 MB.
+2. `site/`: Vite, React and TypeScript with no backend. Four views: ledger, passage, anatomy, method.
+3. `lir serve`: `POST /translate` for live mode, local only.
+4. Deploying to Vercel is outward-facing. Ask first.
 
 ## Watch list
 
-- The third M6 check is already on record: both `evaluate` stage records name the commit that holds the decision rule and its date.
-- `runs/<run_id>/manifest.json` sits outside `results/`, so it is not committed. M8 needs it in the release. Settle in M6 whether `lir analyze` copies it into `results/`.
+- After M6 is committed, a rerun of `lir evaluate` records the M6 commit as the one that holds the decision rule, because it is the last commit to touch `FINDINGS.md`. The rule's text has not changed since `d3e1c4d`. If the eval is rerun, for the alphabet for instance, say so beside the record.
+- `results/manifest.json` is the copy of the run's manifest that a clone reads (D21). `lir analyze` rewrites it. Rerun `lir analyze` after any stage that changes the manifest.
+- The ladder needs the stored states. A clone reuses `results/tables/ladder.csv`.
+- `tokens.parquet` is 60 MB. GitHub accepts it and warns above 50 MB. It must stay under 100 MB.
+- The Colab notebook is still a placeholder (D5). All GPU stages exist, so it can be written once the repo has a remote.
 - The `flex` penalty for `punct` sits at the lower edge of the grid in both directions.
 - `punct` uses the placeholder alphabet. Every `punct` figure is provisional (`stages.corpus.punct_provisional` in the manifest).
 - The pins in `pyproject.toml` come from a macOS arm64 install. On Colab the same pins resolve to Linux CUDA wheels. Unverified until the notebook first runs.
 - `corpus.parquet`, `states/` and `maps/` are not committed. A fresh clone rebuilds them with `lir corpus`, `lir extract` and `lir fit`. Together they take 4.4 GB.
-- The spec's estimate of one to two hours of T4 time is unverified. On this Mac the whole pipeline takes about 1 hour 45 minutes, of which `lir evaluate` is 1 hour 34 minutes.
+- The spec's estimate of one to two hours of T4 time is unverified. On this Mac the whole pipeline takes about 2 hours, of which `lir evaluate` and its size checks are 1 hour 48 minutes.
 - The repo's own licence file (MIT) is due at M8. The TransLatent notice sits in `src/lir/pairing.py`.
 - Hugging Face requests are unauthenticated. Setting `HF_TOKEN` raises the rate limits.

@@ -725,6 +725,172 @@ def run(
     return record
 
 
+# --------------------------------------------------------------------------- the fit-size check (spec, Analysis)
+
+SIZE_KEY = 1000            # names the draw of the size check's fit positions; class draws use the class's index here
+SIZE_ROWS = ("native", "mean", "pooled", "pooled_n")
+SIZE_TABLE = "size_check.parquet"
+
+
+def fit_pooled_n(cfg: Config, direction: str, standardize: str) -> tuple[Any, dict[str, Any]]:
+    """The ``pooled`` rotation refit on ``map.n_fit_positions`` positions in total. Returns the map and what it was fit on.
+
+    ``pooled`` is fit on every fit position of every class, several times what
+    ``global`` and ``local`` see. This refit holds the content mix and shrinks
+    the count: the positions are one seeded draw from all fit pairs at once, so
+    each class keeps about the share it has in ``pooled``.
+    """
+    from lir.extract import load_states
+    from lir.maps import Moments, load_pairs, rotation_from_moments, select_positions
+
+    src, rcv = DIRECTIONS[direction]
+    pairs = load_pairs(cfg, direction, split="fit")
+    wanted = int(cfg["map"]["n_fit_positions"])
+    keep = np.zeros(len(pairs), dtype=bool)
+    keep[select_positions(len(pairs), wanted, cfg.seed, key=(list(DIRECTIONS).index(direction), SIZE_KEY))] = True
+    total = None
+    by_class: dict[str, int] = {}
+    for cls in dict.fromkeys(pairs["class"]):
+        part = pairs[keep & (pairs["class"] == cls).to_numpy()]
+        by_class[cls] = int(len(part))
+        if not len(part):
+            continue
+        x = np.asarray(load_states(cfg, src, cls, "fit"))[part["row_src"].to_numpy()]
+        y = np.asarray(load_states(cfg, rcv, cls, "fit"))[part["row_rcv"].to_numpy()]
+        moments = Moments.of(x, y)
+        total = moments if total is None else total + moments
+    if total is None:
+        raise EvaluateError(f"there are no fit pairs for {direction}. Run `lir fit` first.")
+    refit = rotation_from_moments(total, standardize)
+    return refit, {
+        "positions": int(total.n), "positions_available": int(len(pairs)), "by_class": by_class,
+        "scale": refit.scale, "orthonormality_error": refit.orthonormality_error(),
+    }
+
+
+def size_check_summary(rows: Any) -> dict[str, dict[str, float]]:
+    """Per class: the recovery of ``pooled`` and of its refit, and how far the refit moved it. Averaged across documents."""
+    summary: dict[str, dict[str, float]] = {}
+    for cls, part in rows.groupby("class", sort=False):
+        mean = part[[f"loss_{name}" for name in SIZE_ROWS]].mean()
+        full = recovery(mean["loss_mean"], mean["loss_pooled"], mean["loss_native"])
+        small = recovery(mean["loss_mean"], mean["loss_pooled_n"], mean["loss_native"])
+        summary[cls] = {"recovery_pooled": float(full), "recovery_pooled_n": float(small), "moved": float(small - full)}
+    return summary
+
+
+def size_check(cfg: Config, direction: str, echo: Callable[[str], None] = print, device: str | None = None) -> dict[str, Any]:
+    """Score ``pooled`` and its refit on N positions on every eval document, and write ``results/size_check.parquet``.
+
+    One row per document and direction: the document's mean loss under
+    ``native``, ``mean``, ``pooled`` and ``pooled_n``, all from one pass, so the
+    two maps are compared at the same batch shape. The check follows the eval
+    run: it needs that direction's ``lir evaluate`` on record, scored from the
+    maps now on disk.
+    """
+    import pandas as pd
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from lir.corpus import read_corpus
+    from lir.extract import load_index, load_states
+    from lir.manifest import frozen_settings, read_manifest, update_manifest
+    from lir.maps import load_controls, load_map, load_pairs
+
+    started = time.time()
+    if direction not in DIRECTIONS:
+        raise EvaluateError(f"unknown direction {direction!r}")
+    src, rcv = DIRECTIONS[direction]
+    manifest = read_manifest(cfg)
+    frozen = frozen_settings(cfg)
+    inputs = check_inputs(cfg, manifest, frozen, direction)
+    scored = manifest["stages"].get(f"evaluate_{direction}")
+    if scored is None or scored.get("inputs") != inputs:
+        raise EvaluateError(
+            f"the size check follows the eval run, and {direction} has none on record from the maps on disk. "
+            f"Run `lir evaluate --direction {direction}` first."
+        )
+    try:
+        corpus = read_corpus(cfg)
+    except RuntimeError as err:
+        raise EvaluateError(str(err)) from err
+    corpus = corpus[corpus["split"] == "eval"]
+    classes = list(scored["classes_scored"])
+
+    refit, fitted = fit_pooled_n(cfg, direction, frozen["standardize"])
+    pooled = load_map(cfg, direction, "pooled")
+    controls = load_controls(cfg, direction)
+    echo(
+        f"{direction}: pooled refit on {fitted['positions']} of {fitted['positions_available']} fit positions, "
+        f"scale {refit.scale:.4f} against {pooled.scale:.4f}"
+    )
+    index = load_index(cfg, rcv)
+    rule = manifest["stages"][f"extract_{rcv}"]["start_rule"]
+    layer = frozen["layers"][rcv]
+    columns: dict[str, list] = {name: [] for name in ("direction", "class", "doc_id", "tokens", *(f"loss_{r}" for r in SIZE_ROWS))}
+    lm = load_lm(cfg["models"][rcv], rcv, device)
+    try:
+        for cls in classes:
+            tick = time.time()
+            docs = corpus[corpus["class"] == cls]
+            texts = dict(zip(docs["doc_id"], docs["text"]))
+            pairs = load_pairs(cfg, direction, cls, "eval")
+            states_src = load_states(cfg, src, cls, "eval")
+            stored = _spans_of(index, cls, "eval")
+            for doc_id, part in pairs.groupby("doc_id", sort=False):
+                ids, _ = encode(lm.tokenizer, texts[doc_id], rule, cfg["corpus"]["max_tokens"])
+                pos_rcv = part["pos_rcv"].to_numpy().astype(np.int64)
+                ids_at = np.asarray(ids, dtype=np.int64)
+                if pos_rcv.max() >= len(ids) or not np.array_equal(stored["token_id"][part["row_rcv"].to_numpy()], ids_at[pos_rcv]):
+                    raise EvaluateError(
+                        f"{doc_id} does not tokenize the way it did when model {rcv}'s states were stored. "
+                        f"Rerun `lir extract --model {rcv}` and `lir fit`."
+                    )
+                x = np.asarray(states_src[part["row_src"].to_numpy()])
+                rows = [None, np.tile(controls.mean, (len(pos_rcv), 1)), pooled.apply(x), refit.apply(x)]
+                loss = score_rows(lm, layer, ids, rows, pos_rcv)
+                if not loss.size:
+                    continue
+                if not np.isfinite(loss).all():
+                    raise EvaluateError(f"{doc_id}: a loss in the size check is not a number. Nothing was written.")
+                columns["direction"].append(direction)
+                columns["class"].append(cls)
+                columns["doc_id"].append(doc_id)
+                columns["tokens"].append(loss.shape[1])
+                for name, value in zip(SIZE_ROWS, loss.astype(np.float64).mean(axis=1)):
+                    columns[f"loss_{name}"].append(float(value))
+            echo(f"  {cls}: {sum(c == cls for c in columns['class'])} documents, {time.time() - tick:.0f}s")
+    finally:
+        unload(lm)
+
+    new = pd.DataFrame(columns)
+    path = cfg.run_dir / "results" / SIZE_TABLE
+    other = manifest["stages"].get(f"size_check_{OPPOSITE[direction]}")
+    if other is not None and other.get("inputs") == inputs and path.is_file():
+        old = pq.read_table(path).to_pandas()
+        both = {direction: new, OPPOSITE[direction]: old[old["direction"] == OPPOSITE[direction]]}
+        new_and_old = pd.concat([both[d] for d in DIRECTIONS if len(both[d])], ignore_index=True)
+    else:
+        new_and_old = new
+    schema = pa.schema(
+        [("direction", pa.string()), ("class", pa.string()), ("doc_id", pa.string()), ("tokens", pa.int32())]
+        + [(f"loss_{name}", pa.float64()) for name in SIZE_ROWS]
+    )
+    _write(new_and_old, schema, path)
+
+    summary = size_check_summary(new)
+    echo(f"{direction}: recovery of pooled on every fit position, then on {fitted['positions']}, then the difference")
+    for cls, cell in summary.items():
+        echo(f"  {cls:10s} {cell['recovery_pooled']:7.3f} {cell['recovery_pooled_n']:7.3f} {cell['moved']:+7.3f}")
+    record = {
+        "direction": direction, "inputs": inputs, "refit": fitted, "classes": summary, "documents": int(len(new)),
+        "table": f"results/{SIZE_TABLE}", "seconds": round(time.time() - started),
+    }
+    update_manifest(cfg, f"size_check_{direction}", extra=record)
+    echo(f"size check {direction} finished in {time.time() - started:.0f}s: {len(new)} documents in {path}")
+    return record
+
+
 def rehydrate(cfg: Config, echo: Callable[[str], None] = print) -> Path:
     """Rebuild each evaluated token's text from its document and character offsets, for local use only.
 

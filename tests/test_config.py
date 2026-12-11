@@ -94,9 +94,19 @@ def test_cli_lists_every_stage():
 
 
 def test_unbuilt_stage_exits_nonzero_and_writes_nothing(cfg_path):
-    result = CliRunner().invoke(app, ["analyze", "--config", str(cfg_path)])
+    result = CliRunner().invoke(app, ["export-site", "--config", str(cfg_path)])
     assert result.exit_code == 2
-    assert "M6" in result.output
+    assert "M7" in result.output
+    assert not (cfg_path.parent / "runs").exists()
+
+
+def test_analyze_fails_cleanly_without_an_eval_run(cfg_path):
+    result = CliRunner().invoke(app, ["analyze", "--config", str(cfg_path)])
+    assert result.exit_code == 1
+    assert "analyze failed" in result.output and "lir evaluate" in result.output
+    assert not (cfg_path.parent / "runs").exists()
+    result = CliRunner().invoke(app, ["evaluate", "--direction", "A2B", "--size-check", "--config", str(cfg_path)])
+    assert result.exit_code == 1 and "evaluate failed" in result.output
     assert not (cfg_path.parent / "runs").exists()
 
 

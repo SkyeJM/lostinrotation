@@ -1,0 +1,55 @@
+direction,class,rung,statistic,positions,raw,null_mean,null_sd,nulls,minus_null
+A2B,web,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.40215,0.00499,0.00073800407,20,0.39716
+A2B,web,global,linear CKA,2000,0.6678818,0.067884565,0.00059365013,20,0.59999723
+A2B,web,metric,mean cosine after the class's local rotation,2000,0.61844116,0.042886983,0.0012297562,20,0.57555418
+A2B,wiki_en,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.4217,0.0048075,0.00073199641,20,0.4168925
+A2B,wiki_en,global,linear CKA,2000,0.67360162,0.048624791,0.0005098369,20,0.62497682
+A2B,wiki_en,metric,mean cosine after the class's local rotation,2000,0.61663359,0.047415107,0.0013757173,20,0.56921849
+A2B,code,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.47185,0.005015,0.00057751623,20,0.466835
+A2B,code,global,linear CKA,2000,0.7069405,0.05160814,0.00085418141,20,0.65533236
+A2B,code,metric,mean cosine after the class's local rotation,2000,0.67814636,0.10844862,0.0016541189,20,0.56969774
+A2B,math,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.52415,0.0050575,0.00091368416,20,0.5190925
+A2B,math,global,linear CKA,2000,0.80946496,0.031554888,0.0010910732,20,0.77791007
+A2B,math,metric,mean cosine after the class's local rotation,2000,0.71735793,0.11788795,0.0017524632,20,0.59946998
+A2B,dialogue,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.5284,0.00497,0.00057497826,20,0.52343
+A2B,dialogue,global,linear CKA,2000,0.75003264,0.034576435,0.00073762066,20,0.71545621
+A2B,dialogue,metric,mean cosine after the class's local rotation,2000,0.74576133,0.16144687,0.0018870756,20,0.58431446
+A2B,french,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.37875,0.005225,0.00053723831,20,0.373525
+A2B,french,global,linear CKA,2000,0.63663577,0.049619024,0.00088246854,20,0.58701674
+A2B,french,metric,mean cosine after the class's local rotation,2000,0.61934996,0.065790332,0.0018948427,20,0.55355962
+A2B,structured,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.47305,0.0049975,0.00070275796,20,0.4680525
+A2B,structured,global,linear CKA,2000,0.75584752,0.017444065,0.00070798482,20,0.73840346
+A2B,structured,metric,mean cosine after the class's local rotation,2000,0.75610924,0.13083494,0.0030029343,20,0.6252743
+A2B,poetry,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.3584,0.0049625,0.00069026716,20,0.3534375
+A2B,poetry,global,linear CKA,2000,0.64020371,0.051683054,0.000358949,20,0.58852066
+A2B,poetry,metric,mean cosine after the class's local rotation,2000,0.65665501,0.13328027,0.0012235302,20,0.52337474
+A2B,punct,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.50495,0.0048875,0.0005976778,20,0.5000625
+A2B,punct,global,linear CKA,2000,0.74554065,0.013875741,0.00066927429,20,0.73166491
+A2B,punct,metric,mean cosine after the class's local rotation,2000,0.85348231,0.43875543,0.0018270487,20,0.41472687
+B2A,web,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.529,0.004905,0.00052151222,20,0.524095
+B2A,web,global,linear CKA,2000,0.80068937,0.069931416,0.00080095457,20,0.73075795
+B2A,web,metric,mean cosine after the class's local rotation,2000,0.70878386,0.047707405,0.0012893038,20,0.66107646
+B2A,wiki_en,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.5409,0.0051475,0.00061835973,20,0.5357525
+B2A,wiki_en,global,linear CKA,2000,0.80405586,0.049776305,0.00050340092,20,0.75427955
+B2A,wiki_en,metric,mean cosine after the class's local rotation,2000,0.70386928,0.056989349,0.0017137879,20,0.64687993
+B2A,code,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.5834,0.0052,0.00075332596,20,0.5782
+B2A,code,global,linear CKA,2000,0.80374692,0.050142179,0.00069394917,20,0.75360474
+B2A,code,metric,mean cosine after the class's local rotation,2000,0.7287882,0.10126122,0.0019281069,20,0.62752698
+B2A,math,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.59185,0.0050825,0.00041330225,20,0.5867675
+B2A,math,global,linear CKA,2000,0.86648808,0.029252701,0.00065881943,20,0.83723538
+B2A,math,metric,mean cosine after the class's local rotation,2000,0.76626021,0.12403982,0.002288247,20,0.64222039
+B2A,dialogue,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.61635,0.0051775,0.00032995265,20,0.6111725
+B2A,dialogue,global,linear CKA,2000,0.86558229,0.036207768,0.00080953366,20,0.82937452
+B2A,dialogue,metric,mean cosine after the class's local rotation,2000,0.79627115,0.13721501,0.0018056886,20,0.65905613
+B2A,french,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.50035,0.0050875,0.00063989745,20,0.4952625
+B2A,french,global,linear CKA,2000,0.7843035,0.049679677,0.00062305491,20,0.73462382
+B2A,french,metric,mean cosine after the class's local rotation,2000,0.70183754,0.083428029,0.0012267583,20,0.61840951
+B2A,structured,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.5719,0.005085,0.00046960089,20,0.566815
+B2A,structured,global,linear CKA,2000,0.87048717,0.016280599,0.00058830507,20,0.85420657
+B2A,structured,metric,mean cosine after the class's local rotation,2000,0.83284509,0.16241288,0.0032682456,20,0.67043221
+B2A,poetry,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.52185,0.0051475,0.0005771644,20,0.5167025
+B2A,poetry,global,linear CKA,2000,0.81047253,0.053683457,0.00043764328,20,0.75678907
+B2A,poetry,metric,mean cosine after the class's local rotation,2000,0.73421359,0.10540228,0.0013137653,20,0.62881131
+B2A,punct,local,mutual 10-nearest-neighbour overlap by cosine,2000,0.5262,0.0050675,0.00059797053,20,0.5211325
+B2A,punct,global,linear CKA,2000,0.7700707,0.013956405,0.00083568783,20,0.75611429
+B2A,punct,metric,mean cosine after the class's local rotation,2000,0.8477965,0.41287632,0.0027012106,20,0.43492018

@@ -1,0 +1,3 @@
+direction,verdict,classes,one_key_count,keyring_count,one_key_classes,keyring_classes
+A2B,One key,9,9,0,web wiki_en code math dialogue french structured poetry punct,
+B2A,Mixed,9,6,0,web wiki_en math french structured punct,

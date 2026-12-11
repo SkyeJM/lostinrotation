@@ -128,12 +128,18 @@ def evaluate(
     config: ConfigOption = DEFAULT_CONFIG,
     device: DeviceOption = None,
     resume: Annotated[bool, typer.Option("--resume", help="Keep the classes an interrupted run finished.")] = False,
+    size_check: Annotated[bool, typer.Option(
+        "--size-check", help="After the eval run: score `pooled` refit on N positions, for the ledger's size check.",
+    )] = False,
 ) -> None:
     """Stage 5 (GPU): run the patched forward passes and score every token."""
     cfg = _load(config)
     from lir import evaluate as stage
 
     try:
+        if size_check:
+            stage.size_check(cfg, direction.value, echo=typer.echo, device=device)
+            return
         result = stage.run(cfg, direction.value, echo=typer.echo, device=device, resume=resume)
     except stage.EvaluateError as err:
         typer.secho(f"evaluate failed: {err}", fg=typer.colors.RED, err=True)
@@ -146,8 +152,15 @@ def evaluate(
 
 @app.command()
 def analyze(config: ConfigOption = DEFAULT_CONFIG) -> None:
-    """Stage 6 (CPU): write the tables, the loss ledger and the figures."""
-    _not_built("analyze", "M6", config)
+    """Stage 6 (CPU): write the tables, the loss ledger, the figures and the results in FINDINGS.md."""
+    cfg = _load(config)
+    from lir import analyze as stage
+
+    try:
+        stage.run(cfg, echo=typer.echo)
+    except stage.AnalyzeError as err:
+        typer.secho(f"analyze failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
 
 
 @app.command("export-site")

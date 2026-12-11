@@ -24,7 +24,7 @@ This repo is built from `Lost in Rotation build spec.md` (the spec). The spec is
 | --- | --- | --- |
 | `PROGRESS.md` | milestone status, acceptance evidence, next steps, open decisions | a milestone check passes or a blocker appears |
 | `DECISIONS.md` | departures from the spec and readings of ambiguous lines | any time the build differs from the spec |
-| `FINDINGS.md` | the decision rule (frozen), later the results | only through `lir analyze` after M6; never edit the decision rule |
+| `FINDINGS.md` | the decision rule (frozen) and the results | never by hand: `lir analyze` writes all of it except the decision rule, which it carries over unchanged |
 
 Add a file under `notes/` when a milestone needs working notes too long for `PROGRESS.md`, and link it from there. `notes/` also holds `randrot_floor_check.py`, the rerunnable evidence for `DECISIONS.md` D16. A script there is not a stage: it writes nothing under `runs/` and is not run by `pytest`, so rerun it by hand after any change to the layers, the maps or the controls, and update its docstring and D16 if the figures move.
 
@@ -74,6 +74,8 @@ lir sweep                            # about 2 min on MPS at one depth; freezes 
 lir extract --model A                # about 4 min on MPS, 1.4 GB; then --model B, about 6 min, 2.2 GB
 lir fit                              # about 40 s on CPU, 750 MB; pairs, four maps, controls, the M4 checks
 caffeinate -i lir evaluate --direction A2B   # about 60 min on MPS; then --direction B2A, about 35 min. --resume keeps finished classes
+caffeinate -i lir evaluate --direction A2B --size-check   # about 9 min on MPS; then --direction B2A, about 5 min. Run after both eval runs
+lir analyze                          # about 35 s on CPU; rewrites FINDINGS.md and results/tables, results/figures, results/manifest.json
 lir rehydrate                        # token text for local use, written outside results/
 python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation documents, writes nothing; the evidence behind DECISIONS.md D16
 ```
@@ -97,6 +99,11 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 - The manifest is written with sorted keys. Read class order from a stage's `classes` list or the config, not from the order of a mapping in the manifest.
 - Read the result tables with `lir.evaluate.read_table(cfg, name, direction)`, where `name` is `tokens`, `isolated` or `gallery`. `tokens.parquet` is 60 MB: keep it under GitHub's 100 MB file limit. Class numbers come from `lir.evaluate.summarize`: average within each document, then across documents.
 - `lir evaluate` scores one direction per run and keeps the other direction's rows. `src_loss` is the other direction's `loss_native`, so it is empty until both have run.
+- To change a number, a table, a figure or a sentence in `FINDINGS.md`, change `src/lir/analyze.py` and rerun `lir analyze`. The text is built in `render_findings` and must hold for any data: no result is written into it.
+- `lir analyze` reads only files under `results/`, plus the stored states for the ladder. In a clone without states it reuses `results/tables/ladder.csv`, and it reads `results/manifest.json` in place of the run's manifest.
+- Every interval in the analysis uses `lir.analyze.class_weights`: documents resampled within their class, the same draw in every table. Take a class number as the mean over documents of each document's mean.
+- The decision rule is applied by `lir.analyze.decide`. Its thresholds are constants there and mirror the rule's text; do not change either.
+- A figure goes through `lir.analyze._frame`, which places the title, the legend and the source note in bands set in inches. Look at every PNG after changing a figure: no test checks layout.
 - Token classes and frequency bins come from `lir.features`. They read the corpus text at a token's character span and need no tokenizer.
 - A stage that loads a model reads the corpus first, so a missing corpus fails before any download.
 - Tests that need a model use the `toy_run` fixture in `tests/conftest.py`: a tiny random model in both roles, a toy tokenizer and a small corpus in a temporary directory.
@@ -108,7 +115,9 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 - The spec's sources (TransLatent, Plato's Key, iKey and others) date from November and December 2026. Fetch them when a milestone needs them; do not write their code or numbers from memory. `lir.pairing.pair_positions` is ported from github.com/poloclub/TransLatent at commit `3ce7836`; clone it again to read more of it, and do not import its package.
 - Position 0 has a norm about 200 times the others in both models. One such state among thousands of ordinary ones collapses a fitted map. Check for outsized states wherever states are stored or fit (`lir.probe.outsized_states`).
 - `data/alphabet.txt` is Skye's to write. Do not create it. While it is absent, use the placeholder alphabet and label `punct` results provisional.
-- The decision rule in `FINDINGS.md` must be committed to git before `lir evaluate` first runs (M6 acceptance). `lir evaluate` refuses to run while `FINDINGS.md` is untracked or modified.
+- The decision rule in `FINDINGS.md` must be committed to git before `lir evaluate` first runs (M6 acceptance). `lir evaluate` refuses to run while `FINDINGS.md` is untracked or modified, which includes the time between a run of `lir analyze` and the commit of what it wrote. The size check has no such guard.
+- `lir analyze` refuses to write `FINDINGS.md` when its decision-rule section differs from the one in the commit the eval run recorded. Do not work around it.
+- Most of the loss into Granite falls on inexactly paired tokens (`results/tables/pairing.csv`). Before reading a difference between the two directions as a property of the models, check it on exactly paired tokens.
 - The layer pair is final: block 14 of Qwen and block 20 of Granite (`DECISIONS.md`, D15). Eval documents have been scored, so `lir sweep` refuses to run again in this run.
 - `lir evaluate --direction B2A` exits with status 1 because one M5 check fails: `randrot` recovers more than 0.15 on `web`. The failure is on record with its cause (`DECISIONS.md`, D16) and its test is a strict expected failure. Do not loosen the limit or drop the test.
 - Qwen's `mean` floor is worse than a uniform guess, so recovery into Qwen reads high. Compare the two directions in nats (excess loss), not in recovery (D16).

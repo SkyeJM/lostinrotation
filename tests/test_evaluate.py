@@ -614,3 +614,58 @@ def test_accept_isolated_and_gallery_tables(real_run):
     assert set(gallery["class"]) == set(GALLERY_CLASSES) & set(cfg["corpus"]["classes"])
     assert gallery.groupby(["direction", "class"])["doc_id"].nunique().eq(cfg["evaluate"]["gallery_docs_per_class"]).all()
     assert len(gallery) == len(gallery.drop_duplicates(["direction", "doc_id", "pos", "condition"]))
+
+
+# --------------------------------------------------------------------------- the fit-size check, on a tiny model
+
+
+def test_the_size_check_scores_pooled_and_its_refit_on_every_eval_document(scored):
+    cfg, _, _ = scored
+    records = {direction: evaluate.size_check(cfg, direction, echo=QUIET) for direction in DIRECTIONS}
+    table = pd.read_parquet(cfg.run_dir / "results" / evaluate.SIZE_TABLE)
+    docs = eval_docs(cfg)
+    assert table["direction"].tolist() == ["A2B"] * len(docs) + ["B2A"] * len(docs)
+    assert table[table["direction"] == "A2B"]["doc_id"].tolist() == docs["doc_id"].tolist()
+    tokens = read_table(cfg)
+    for direction in DIRECTIONS:
+        part = table[table["direction"] == direction].set_index("doc_id")
+        own = tokens[tokens["direction"] == direction].groupby("doc_id", sort=False)
+        assert part["tokens"].to_dict() == own.size().to_dict()
+        # The same documents, maps and model as the eval run, so the document means agree.
+        for name in ("native", "mean", "pooled"):
+            np.testing.assert_allclose(part[f"loss_{name}"], own[f"loss_{name}"].mean().reindex(part.index), atol=1e-4)
+        # One model plays both roles, so the refit is the identity too and loses nothing.
+        np.testing.assert_allclose(part["loss_pooled_n"], part["loss_native"], atol=1e-3)
+        record = read_manifest(cfg)["stages"][f"size_check_{direction}"]
+        assert record == {**record, **records[direction]}
+        assert record["refit"]["positions"] == cfg["map"]["n_fit_positions"] < record["refit"]["positions_available"]
+        assert sum(record["refit"]["by_class"].values()) == record["refit"]["positions"]
+        assert set(record["classes"]) == {"web", "wiki_en"}
+        assert all(abs(cell["moved"]) < 1e-3 for cell in record["classes"].values())
+
+
+def test_the_size_check_uses_every_fit_position_when_there_are_fewer_than_n(scored):
+    cfg, _, _ = scored
+    available = len(maps.load_pairs(cfg, "A2B", split="fit"))
+    raw = yaml.safe_load(cfg.path.read_text())
+    raw["map"]["n_fit_positions"] = available + 1
+    _, fitted = evaluate.fit_pooled_n(load_config_from(cfg, raw), "A2B", "none")
+    assert fitted["positions"] == fitted["positions_available"] == available
+
+
+def load_config_from(cfg, raw):
+    """A config with other settings that points at the same run directory, without touching the file on disk."""
+    from lir.config import Config, config_hash
+
+    return Config(path=cfg.path, raw=raw, hash=config_hash(raw))
+
+
+def test_the_size_check_refuses_to_run_before_the_eval_run(fitted):
+    cfg, _ = fitted
+    with pytest.raises(EvaluateError, match="follows the eval run"):
+        evaluate.size_check(cfg, "A2B", echo=QUIET)
+    evaluate.run(cfg, "A2B", echo=QUIET)
+    with pytest.raises(EvaluateError, match="follows the eval run"):
+        evaluate.size_check(cfg, "B2A", echo=QUIET)
+    evaluate.size_check(cfg, "A2B", echo=QUIET)
+    assert pd.read_parquet(cfg.run_dir / "results" / evaluate.SIZE_TABLE)["direction"].unique().tolist() == ["A2B"]

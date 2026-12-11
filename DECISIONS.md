@@ -10,8 +10,8 @@ The spec was handed over in this directory. The distribution is still named `los
 **D2. Two modules beyond the spec's layout: `src/lir/config.py` and `src/lir/manifest.py`.** (M0, 2026-12-10)
 Every stage loads the config and writes the manifest. The layout names no home for either, and putting them in `cli.py` would make the stage modules import the CLI.
 
-**D3. Test files beyond the layout: `tests/test_config.py`, `tests/test_corpus.py`, `tests/test_probe.py`, `tests/test_sweep.py`, `tests/test_extract.py`, `tests/test_features.py`, `tests/test_evaluate.py` and `tests/conftest.py`.** (M0 to M5, 2026-12-11)
-The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote. The third covers the setup probe's statistics and decisions on synthetic data. The sweep and extract files run each stage end to end on a tiny random model, then run the M3 acceptance checks on the files the real stages wrote. `conftest.py` holds the toy tokenizer, the tiny model and the small run directory they share. In M5, `test_features.py` covers the token classes and frequency bins, and `test_evaluate.py` runs `lir evaluate` end to end on the tiny model and then runs the M5 acceptance checks on the real tables.
+**D3. Test files beyond the layout: `tests/test_config.py`, `tests/test_corpus.py`, `tests/test_probe.py`, `tests/test_sweep.py`, `tests/test_extract.py`, `tests/test_features.py`, `tests/test_evaluate.py`, `tests/test_analyze.py` and `tests/conftest.py`.** (M0 to M6, 2026-12-11)
+The first covers the config loader, the config hash, the manifest and the CLI surface. The second covers the corpus rules on synthetic rows, with no network, and then runs the M1 acceptance checks on the corpus that `lir corpus` wrote. The third covers the setup probe's statistics and decisions on synthetic data. The sweep and extract files run each stage end to end on a tiny random model, then run the M3 acceptance checks on the files the real stages wrote. `conftest.py` holds the toy tokenizer, the tiny model and the small run directory they share. In M5, `test_features.py` covers the token classes and frequency bins, and `test_evaluate.py` runs `lir evaluate` end to end on the tiny model and then runs the M5 acceptance checks on the real tables. In M6, `test_analyze.py` checks each statistic on small tables with known answers, runs `lir analyze` end to end on the tiny model, and then runs the M6 acceptance checks on the real results.
 
 **D4. `tests/test_toy_keyring.py` has a table printer after the Appendix A code.** (M0, 2026-12-10)
 The appendix code is unchanged. `python tests/test_toy_keyring.py` prints the appendix table so the port can be compared with the spec cell by cell.
@@ -85,6 +85,18 @@ It is true where the pairing is exact and both tokenizers produce the same next 
 
 **D19. A directory beyond the layout, `notes/`, with one script: `notes/randrot_floor_check.py`.** (M5, 2026-12-11)
 The cause given in D16 rests on a comparison the pipeline does not make: `randrot` against noise that carries nothing about the document. The script makes that comparison on the `web` validation documents, so the cause can be checked again instead of taken from this file. It is not a stage. It reads the corpus, the stored states and the controls, loads each model once, prints one table and writes nothing. The test suite does not run it, because it needs both models. Its docstring holds what it needs, what it reads and the output of the run recorded in D16. Skye kept it at the M5 review.
+
+**D20. The ledger's size check is a GPU pass: `lir evaluate --direction <d> --size-check`.** (M6, 2026-12-11)
+The spec lists the size check under Analysis, and `lir analyze` is a CPU stage that must rebuild from the released results. The check needs a refit and a patched pass over the eval documents, so it cannot live there. It runs after the eval run, refits `pooled` on N positions from the stored states, scores `native`, `mean`, `pooled` and the refit in one pass, and writes one row per document to `results/size_check.parquet`, an output beyond the Outputs table. It records a stage `size_check_<direction>` in the manifest. It does not write the maps directory or `tokens.parquet`. `lir analyze` reads the table when it is there and says so when it is not.
+
+**D21. `lir analyze` writes under `results/`: `tables/*.csv`, `figures/*.png` and a copy of the manifest.** (M6, 2026-12-11)
+The Outputs table says "`results/` tables and `figures/`". Only `results/` is committed, and the README needs a figure, so the figures go in `results/figures/`. The tables are CSV so they can be read on GitHub. `results/manifest.json` is the run's manifest without the `analyze` stage, whose timestamp would change the file on every rerun. A clone has no `runs/<run_id>/manifest.json`, so this copy is what `lir analyze` reads there. It holds no path and no name.
+
+**D22. `FINDINGS.md` is written whole by `lir analyze`, and three kinds of number in it do not come from `tokens.parquet`.** (M6, 2026-12-11)
+M6 asks that every number in `FINDINGS.md` be written by code from `tokens.parquet`. Every number is written by code. The exceptions to the source are: run facts from the manifest (models, layers, document counts, vocabulary sizes, failed checks, run time, the decision-rule commit); the size check, from `size_check.parquet`; and the structure ladder, from the stored states. The ladder cannot be rebuilt in a clone, so its table is kept as `results/tables/ladder.csv` and reused when the states are not on disk. The decision-rule section is never generated: it is carried over byte for byte, and `lir analyze` refuses to write if it differs from the section in the commit that the eval run recorded. The sentence about a failed control check is also generated: it compares the `web` controls in the token table with the limit in `lir.evaluate`, and does not copy the eval run's message.
+
+**D23. Two tables beyond the spec's analysis: `pairing.csv` and `isolated.csv`.** (M6, 2026-12-11)
+The spec asks for `exact` as an anatomy group. `pairing.csv` goes one step further and gives, per class, the excess loss on exactly and inexactly paired tokens and the share of `excess_global` and of the residual that falls on the inexact ones. It was added because that share turned out to be most of the loss in one direction. `isolated.csv` sets the isolated swap beside the full swap at the same positions; the spec stores the isolated rows and names no summary.
 
 ## Readings
 
@@ -198,3 +210,30 @@ It has one row per evaluated token and condition for the first 30 eval documents
 
 **R37. One run of `lir evaluate` scores one direction, and the tables hold both.** (M5, 2026-12-11)
 A run replaces its own direction's rows and keeps the other's. If the other direction's rows were scored from other maps or settings, it drops them and says so. `lir rehydrate` writes the token table with a `text` column to `runs/<run_id>/rehydrated/`, outside the committed `results/`.
+
+**R38. Context recovery is reported only where the `tokonly` floor is more than 0.5 nats above `native`.** (M6, 2026-12-11)
+The spec gives this rule for recovery and the `mean` floor. In `punct`, `tokonly` is within 0.2 nats of `native`, and context recovery there divides by almost nothing (-10 and -9). The same rule is read across. The value is still in `classes.csv`, with a flag.
+
+**R39. How the decision rule is applied.** (M6, 2026-12-11)
+The curvature share is signed, so a negative curvature counts as under 10%. The thresholds are strict and use the point estimate. "An interval that excludes zero" is the interval of the curvature in nats. `web` counts as a class although its `local` map equals `global`. These readings are in the code (`analyze.decide`), not in the rule's text, which is untouched.
+
+**R40. One bootstrap for every statistic.** (M6, 2026-12-11)
+Documents are resampled within their class, 1,000 times. The draw depends only on the seed, the direction and the class, so every table uses the same resamples and a ratio moves with its parts. Intervals are the 2.5th and 97.5th percentiles.
+
+**R41. An anatomy group's number averages within documents first.** (M6, 2026-12-11)
+For a token class, frequency bin, pairing or context band, the number is the mean, over the documents that have such tokens, of each document's own mean. All nine classes are pooled, and each has the same number of documents.
+
+**R42. The anatomy model.** (M6, 2026-12-11)
+Every token counts once. The intercept is not penalized and the ridge penalty is 1 token, which is enough to make the one-hot design solvable and too small to shrink anything. Each feature's coefficients are reported as distances from their token-weighted mean, which changes no fitted value and keeps a rare level from moving the others. "The three largest effects" are the three coefficients furthest from zero whose intervals exclude zero, and a two-level feature counts once.
+
+**R43. The structure ladder.** (M6, 2026-12-11)
+It is computed per direction, on a seeded sample of that direction's paired eval positions. Neighbours are by cosine after subtracting the sample mean. CKA is linear, on centered states. The metric rung is the cosine after the class's `local` map, with the receiver's overall mean subtracted, as `cos_local` in the token table. The first two nulls shuffle the pairing; the third puts a random rotation in the `local` map. Each direction draws 20 random rotations and uses them for all its classes. Rung names (`local`, `global`, `metric`) are the spec's; the first two are not the maps of the same names.
+
+**R44. The size check.** (M6, 2026-12-11)
+"N positions in total" is one seeded draw of `map.n_fit_positions` from every class's fit pairs at once, so each class keeps about its share of `pooled`. A class "moves" by the refit's recovery minus `pooled`'s, both from the same pass. The findings also show what the rule would read with the refit in `pooled`'s place.
+
+**R45. The source-knowledge check.** (M6, 2026-12-11)
+It is computed on tokens where `src_loss` is filled. The share is of `excess_flex` on those tokens, not of all `excess_flex`. `FINDINGS.md` leaves the share out for a class where the interval of that `excess_flex` does not lie above zero, because there is then no excess to split. That happens in `punct`, where `flex` beats `native` on the comparable tokens. The value stays in `source_knowledge.csv`.
+
+**R46. The limits in `FINDINGS.md` quote no figure from another work yet.** (M6, 2026-12-11)
+The spec's limits cite numbers from Plato's Imprint. The working rules say not to write a source's numbers from memory, and the sources are fetched in M8, so the comparison is added with the write-up.
