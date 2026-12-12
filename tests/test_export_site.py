@@ -177,6 +177,12 @@ def test_credit_fields_are_read_once_and_then_kept(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- the stage, on a tiny model
 
 
+def toy_credits(cfg, docs):
+    """Stands in for the read of titles and links from the pinned Wikipedia dump, so that no test needs the network."""
+    return {doc_id: {"title": f"Toy article {row}", "url": f"https://en.wikipedia.org/wiki/Toy_{row}"}
+            for doc_id, row, cls in zip(docs["doc_id"], docs["source_row"], docs["class"]) if cls == "wiki_en"}
+
+
 @pytest.fixture
 def exported(tmp_path, monkeypatch):
     cfg, _ = _toy_run(tmp_path, monkeypatch, GROUPS)
@@ -187,6 +193,7 @@ def exported(tmp_path, monkeypatch):
         evaluate.run(cfg, direction, echo=QUIET)
     analyze.run(cfg, echo=QUIET)
     monkeypatch.setattr("lir.models.load_tokenizer", lambda hf, revision: ToyDecoder())
+    monkeypatch.setattr("lir.export_site.fetch_credit_fields", toy_credits)
     out = tmp_path / "data"
     record = export_site.run(cfg, out=out, echo=QUIET)
     return cfg, out, record
@@ -212,6 +219,9 @@ def test_export_writes_a_summary_and_only_gallery_passages(exported):
         assert text not in everything
     for text in corpus[(corpus["class"] == "wiki_en") & (corpus["split"] == "eval")]["text"]:
         assert text in everything
+    for passage in read(out / "passages" / "wiki_en.json")["passages"]:
+        row = passage["credit"]["row"]
+        assert passage["credit"]["title"] == f"Toy article {row}" and passage["credit"]["url"].endswith(f"/Toy_{row}")
 
 
 def test_the_summary_tables_are_the_analysis_tables(exported):

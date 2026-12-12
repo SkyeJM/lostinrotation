@@ -21,7 +21,12 @@ Writes under ``runs/<run_id>/results/``:
 A run replaces its own direction's rows in each table and keeps the other
 direction's. Only the receiver is loaded. ``src_loss``, the source model's own
 loss at the paired position, is the other direction's ``loss_native``, so it is
-filled once both directions have run. No table holds text.
+filled once both directions have run.
+
+No table holds text. ``tokens.parquet`` also holds no token id for a class
+whose text may not be shown (``web`` and ``code``): with the receiver's
+tokenizer, a document's ids decode back into its text. The ids of the gallery
+classes stay, and the explorer's export reads them (``DECISIONS.md``, D34).
 """
 
 from __future__ import annotations
@@ -50,6 +55,7 @@ SELFMAP_TOLERANCE = 1e-3   # nats: how far a class's selfmap loss may sit from i
 CONTROL_LIMIT = 0.15       # the recovery that randrot and otherdoc must stay under on web
 RECOVERY_MIN_GAP = 0.5     # nats: recovery is reported only where the floor is this far above the ceiling
 TABLES = {"tokens": "tokens.parquet", "isolated": "tokens_isolated.parquet", "gallery": "gallery_preds.parquet"}
+ID_COLUMNS = ("token_id", "next_token_id")   # kept for the gallery classes only: ids decode back into text
 
 
 class EvaluateError(RuntimeError):
@@ -241,7 +247,7 @@ def centered_cosines(new: np.ndarray, own: np.ndarray, mean: np.ndarray) -> np.n
 
 
 def table_schemas(conditions: Sequence[str]) -> dict[str, Any]:
-    """The three result tables' schemas. No column holds text."""
+    """The three result tables' schemas. No column holds text, and ``withhold_ids`` empties the ids that would decode into it."""
     import pyarrow as pa
 
     identity = [("direction", pa.string()), ("class", pa.string()), ("doc_id", pa.string()), ("pos", pa.int16()), ("pos_src", pa.int16())]
@@ -290,12 +296,42 @@ def _write(frame: Any, schema: Any, path: Path) -> None:
     os.replace(tmp, path)
 
 
+def ids_as_integers(tokens: Any) -> Any:
+    """Make the token table's id columns nullable integers, in place, so that an empty id does not turn the column into floats."""
+    for name in ID_COLUMNS:
+        if name in tokens.columns:
+            tokens[name] = tokens[name].astype("Int32")
+    return tokens
+
+
+def withhold_ids(tokens: Any) -> Any:
+    """The token table with empty id columns for every class whose text may not be shown.
+
+    Anyone with the receiver's tokenizer can decode a document's ids back into
+    its text, so a table with the ids of ``web`` or ``code`` documents would
+    hold their text in all but name. The scores, offsets and features of every
+    class stay, and no number in the analysis reads an id. The gallery classes
+    keep their ids: their text is shown anyway, and the explorer's export
+    decodes each token's actual next token from them.
+    """
+    tokens = ids_as_integers(tokens.copy())
+    hidden = ~tokens["class"].isin(GALLERY_CLASSES)
+    for name in ID_COLUMNS:
+        tokens[name] = tokens[name].mask(hidden)
+    return tokens
+
+
 def read_table(cfg: Config, name: str = "tokens", direction: str | None = None):
-    """One of the result tables as a data frame: ``tokens``, ``isolated`` or ``gallery``."""
+    """One of the result tables as a data frame: ``tokens``, ``isolated`` or ``gallery``.
+
+    The token table's ``token_id`` and ``next_token_id`` are nullable integers,
+    and empty outside the gallery classes.
+    """
     import pyarrow.parquet as pq
 
     filters = [("direction", "=", direction)] if direction else None
-    return pq.read_table(cfg.run_dir / "results" / TABLES[name], filters=filters).to_pandas()
+    frame = pq.read_table(cfg.run_dir / "results" / TABLES[name], filters=filters).to_pandas()
+    return ids_as_integers(frame) if name == "tokens" else frame
 
 
 def fill_src_loss(tokens: Any) -> Any:
@@ -696,7 +732,7 @@ def run(
 
     new = {name: pd.concat(parts[name], ignore_index=True) for name in TABLES}
     merged = {name: _merge(new[name], results / TABLES[name], direction, keep_other, schemas[name]) for name in TABLES}
-    merged["tokens"] = fill_src_loss(merged["tokens"])
+    merged["tokens"] = withhold_ids(fill_src_loss(merged["tokens"]))
     for name in TABLES:
         _write(merged[name], schemas[name], results / TABLES[name])
     shutil.rmtree(work)
@@ -911,7 +947,7 @@ def rehydrate(cfg: Config, echo: Callable[[str], None] = print) -> Path:
     except RuntimeError as err:
         raise EvaluateError(str(err)) from err
     texts = dict(zip(corpus["doc_id"], corpus["text"]))
-    tokens = pq.read_table(path).to_pandas()
+    tokens = ids_as_integers(pq.read_table(path).to_pandas())
     missing = sorted(set(tokens["doc_id"]) - set(texts))
     if missing:
         raise EvaluateError(f"{len(missing)} documents of the token table are not in the corpus, for example {missing[0]}. Rerun `lir corpus`.")

@@ -1,8 +1,8 @@
 # Progress
 
-Last updated: 2026-12-11, end of M7.
+Last updated: 2026-12-12, the repo prepared for publication and made public.
 
-**Current state: M7 is built and waits for Skye's review. `lir export-site` wrote the site's data, the explorer builds and its three acceptance checks pass, and `lir serve` answers live requests on this machine. Nothing from M7 is committed and the site is not deployed. M8 is next.**
+**Current state: M7 is committed as `a60c38c`. On 2026-12-12 the repo was prepared for publication and made public at `github.com/SkyeJM/lostinrotation`: the token ids of `web` and `code` were taken out of the token table (D34), the history was rewritten once (D35), and the licence file and the text credits were added (D36). The site is not deployed. M8 is next and has not been started.**
 
 ## Milestones
 
@@ -13,7 +13,7 @@ Last updated: 2026-12-11, end of M7.
 - [x] **M4. Fit.** Committed as `ec0d702`, at blocks 7 and 10. The maps were refit at blocks 14 and 20 for M5.
 - [x] **M5. Evaluate.** Committed as `3a52f11`. One check fails on record (D16).
 - [x] **M6. Analyze.** Committed as `704b039`.
-- [ ] **M7. Explorer.** Built; waiting for review. Not committed, not deployed.
+- [x] **M7. Explorer.** Committed as `a60c38c`. Not deployed.
 - [ ] **M8. Write-up.** Next.
 
 ## M7 evidence (2026-12-11)
@@ -60,7 +60,7 @@ Live mode, checked with the real models: the text of three gallery passages (`ma
 - **The look and the name are placeholders** (D33). The spec leaves the design to Skye. Every colour is a custom property at the top of `site/src/styles.css`.
 - **The site is not deployed.** The spec says to deploy the build to Vercel. That publishes the passages and the results, so it waits for Skye. The settings it needs: root directory `site`, build command `npm run build`, output directory `dist`, no environment variable.
 - **`site/public/data/` holds text and would be committed** (D27): the gallery passages of the seven classes cleared for display, 6.5 MB. `web` and `code` text is refused by the export and checked by a test.
-- **`FINDINGS.md` changed and is uncommitted** (D31): two sentences saying that `dialogue` is machine-generated, which the spec asks for and M6 missed. No number moved. `lir evaluate` refuses to run until it is committed.
+- **`FINDINGS.md` changed** (D31): two sentences saying that `dialogue` is machine-generated, which the spec asks for and M6 missed. No number moved. The change is in the M7 commit, so the guard in `lir evaluate` no longer blocks a rerun.
 - **`lir serve` keeps both models in memory** (D30), and answers a passage file with both directions, not a bare passage.
 - **`punct` is still provisional**, and the site says so under the charts, in the passage credit and on the Method page.
 - **The first export needs the network** to read titles and links for the credits from the pinned datasets (D26). It also needs the corpus, so it does not run in a bare clone. The site builds in a clone from the committed data.
@@ -149,11 +149,34 @@ Still true from the M5 review: recovery is not comparable between the two direct
 | `flex` worse than `local` | Yes, into Granite, in five classes: by 0.02 to 0.10 nats in `web`, `wiki_en`, `math`, `dialogue` and `french`, each with an interval that excludes zero. `flex` is ahead in `code`, `structured` and `punct`, and in every class into Qwen. Both of the spec's fixes are already in place (penalty chosen on held-out fit documents, output rescaled to the receiver's norm), so this stands as a result. The ledger's shape line will be negative for those five. |
 | Numbers change between runs | Model and dataset commits are pinned and every seed comes from the config. `float16` on MPS differs in the last digits between batch shapes. |
 
+## Publication, 2026-12-12
+
+Skye asked for the repo to be public. What was checked first, and what it found:
+
+| Check | Result |
+| --- | --- |
+| No secret, home path, machine name or personal address in any file | Pass. Every version of every file in the history was scanned, 181 in all, with the commit headers and messages. |
+| No text of `web` or `code` can be rebuilt from the results | Failed at first: decoded with the receivers' tokenizers, the token ids in `tokens.parquet` gave back all 150 `web` and all 150 `code` eval documents word for word. Fixed (D34): the two id columns are empty on those 115,618 rows and kept on the other 400,285. |
+| The table is otherwise the same | Pass. The other 49 columns compared equal, and `lir analyze` and `lir export-site` wrote the same bytes as before. |
+| The rewritten history differs from the original only as D35 says | Pass. Each commit was compared with its original; dates and messages are equal; the old table is not reachable from `main`. |
+| Licences of the published text | The gallery sources' cards and licence files were read on 2026-12-12. The README lists each source, its licence and its credit (D36, R53). The TransLatent notice was already in place. |
+| A fresh clone works, with an empty model cache and the Hugging Face hub switched off | Pass after two test fixes (D36). The toy test passes; `pytest` gives 214 passed, 43 skipped and none failed; `lir analyze` takes 3 seconds and changes no file; the site's 40 tests pass and it builds. The skips need files a clone does not hold: the corpus, the states, the maps, the probe and sweep records, the run's own manifest, and TransLatent's package. |
+| On this machine | `pytest`: 255 passed, 1 skipped, 1 expected failure (D16). Site: 40 tests pass and the build succeeds. |
+
+The first fresh clone found two tests that passed only here: the toy export read article titles from the network, and the ledger test read the run's uncommitted manifest.
+
 ## Waiting on Skye
+
+Raised by the publication:
+
+- [ ] **D34 to D36 and R53** in `DECISIONS.md`. D34 and D35 are Skye's choices of 2026-12-12; D36 and R53 are mine to be checked.
+- [ ] **Delete the private repo `SkyeJM/lostinrotation-pre-public`.** It holds the original history, with the token ids that D34 removes and the machine-derived author addresses. It was kept as a backup of the rewrite and must stay private for as long as it exists.
+- [ ] **The Wikipedia credit line** (R53): whether it should name CC BY-SA 4.0 beside the dataset card's 3.0. Settle it before the site is deployed.
+- [ ] **The repo's description and topics on GitHub**, if any are wanted beyond the one-line description.
 
 Raised by M7:
 
-- [ ] **Review M7**, then say whether to commit it.
+- [x] **Review M7**, then say whether to commit it. Committed at Skye's request on 2026-12-12.
 - [ ] **D24 to D33 and R47 to R52** in `DECISIONS.md`. The ones with consequences: the gallery's size (D24), committed text (D27), what `lir serve` adds (D30), the reading of "no network" (R47).
 - [ ] **Whether to deploy the site**, and under which name and address.
 - [ ] **The visual design** (D33).
@@ -165,8 +188,9 @@ Raised by M6:
 Still open from earlier:
 
 - [ ] **Readings and rulings from M0 to M5.** Raised at earlier reviews and not objected to, so they stand as built.
-- [ ] **A remote for the repo.** Needed for the Colab notebook and for M8's fresh-clone check.
-- [ ] **Git identity.** No `user.name` or `user.email` is set, so commits carry a machine-derived address. Set them and rewrite the authors before the first push.
+- [x] **A remote for the repo.** `origin` is `github.com/SkyeJM/lostinrotation`, public since 2026-12-12. `tokens.parquet` (57 MB) draws GitHub's warning for files over 50 MB and is under the 100 MB limit.
+- [x] **Whether the repo becomes public.** Skye chose on 2026-12-12 to publish it once the checks passed, with the README still marked as under construction.
+- [x] **Git identity.** This repo's git config holds Skye's name and the GitHub account's no-reply address, and every commit carries them (D35). The setting is local to this repo: other repos on this machine still have no identity.
 - [ ] Put the ten-character alphabet in `data/alphabet.txt` on one line. `punct` is provisional until then. Afterwards rerun `lir corpus`, both extracts, `lir fit`, both directions of `lir evaluate`, both size checks and `lir analyze`, about two hours in all. The sweep reads only `web` and stays valid.
 - [ ] **Choose the explorer's name and URL, and its visual design.** M7 was built with placeholders (D33).
 - [ ] Decide whether the replication pair is worth a paid GPU session. Stretch goal only.
@@ -180,25 +204,27 @@ Plan:
 1. Read the spec's Write-up section and Appendix B. Fetch the sources whose figures the write-up quotes (R46); do not write them from memory.
 2. `README.md` in full, with the headline figure from `results/figures/`.
 3. `FINDINGS.md`: any change to its text goes through `render_findings` and a rerun of `lir analyze`.
-4. The repo's own licence file (MIT).
-5. The fresh-clone check needs a remote, or a local clone if there is none yet. The one command is `lir analyze`.
+4. The repo's own licence file exists since the publication (D36). The README's licence section is written; fold it into the full README.
+5. The fresh-clone check: clone `origin` into an empty directory. The one command is `lir analyze`. It passed at the publication (see below) and is rerun at the end of M8.
+6. The prior-work search that the spec asks for on the day of publication, dated in the README. The repo went public before the write-up, so the search is still owed.
 
 ## Watch list
 
+- The repo is public. Before a commit, check new files for third-party text, token ids of `web` or `code`, machine names and paths. Never push the original history or force-push `main` (D35).
+- `lir evaluate` now writes the token table without the ids of `web` and `code` (D34). The other direction's rows that a run keeps from disk go through the same step.
 - After `lir analyze` changes a table, rerun `lir export-site`, then `npm test` and `npm run build` in `site/`. The site's summary is a copy of four tables.
-- `FINDINGS.md` has an uncommitted change from M7 (D31). Commit it before any rerun of `lir evaluate`.
 - If the alphabet arrives and the pipeline is rerun, the gallery passages of `punct` change with it. Rerun the export.
 - A build of the site made with `VITE_LIR_API` set shows the live form. Build for publishing without it.
 - Node 24 and npm 11 built the site. `site/package-lock.json` pins every package.
-- After M6 is committed, a rerun of `lir evaluate` records the M6 commit as the one that holds the decision rule, because it is the last commit to touch `FINDINGS.md`. The rule's text has not changed since `d3e1c4d`. If the eval is rerun, for the alphabet for instance, say so beside the record.
+- A rerun of `lir evaluate` records the M7 commit, `a60c38c`, as the one that holds the decision rule, because it is the last commit to touch `FINDINGS.md`. The rule's text has not changed since `d3e1c4d`. If the eval is rerun, for the alphabet for instance, say so beside the record.
 - `results/manifest.json` is the copy of the run's manifest that a clone reads (D21). `lir analyze` rewrites it. Rerun `lir analyze` after any stage that changes the manifest.
 - The ladder needs the stored states. A clone reuses `results/tables/ladder.csv`.
 - `tokens.parquet` is 60 MB. GitHub accepts it and warns above 50 MB. It must stay under 100 MB.
-- The Colab notebook is still a placeholder (D5). All GPU stages exist, so it can be written once the repo has a remote.
+- The Colab notebook is still a placeholder (D5). All GPU stages exist and the repo is public, so a notebook can clone it without a login.
 - The `flex` penalty for `punct` sits at the lower edge of the grid in both directions.
 - `punct` uses the placeholder alphabet. Every `punct` figure is provisional (`stages.corpus.punct_provisional` in the manifest).
 - The pins in `pyproject.toml` come from a macOS arm64 install. On Colab the same pins resolve to Linux CUDA wheels. Unverified until the notebook first runs.
 - `corpus.parquet`, `states/` and `maps/` are not committed. A fresh clone rebuilds them with `lir corpus`, `lir extract` and `lir fit`. Together they take 4.4 GB.
 - The spec's estimate of one to two hours of T4 time is unverified. On this Mac the whole pipeline takes about 2 hours, of which `lir evaluate` and its size checks are 1 hour 48 minutes.
-- The repo's own licence file (MIT) is due at M8. The TransLatent notice sits in `src/lir/pairing.py`.
+- The TransLatent notice sits in `src/lir/pairing.py`. The licences of the gallery sources are in the README; update it when a source changes.
 - Hugging Face requests are unauthenticated. Setting `HF_TOKEN` raises the rate limits.

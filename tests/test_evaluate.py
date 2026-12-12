@@ -26,12 +26,14 @@ from lir.evaluate import (
     TOP_K,
     EvaluateError,
     assess,
+    ID_COLUMNS,
     fill_src_loss,
     isolated_positions,
     read_table,
     score_document,
     score_isolated,
     summarize,
+    withhold_ids,
 )
 from lir.manifest import read_manifest
 from lir.models import encode, forward, next_token_losses, patch
@@ -96,7 +98,12 @@ def test_the_token_table_has_one_row_per_evaluated_token(scored):
     for name in ("tokens", "isolated", "gallery"):
         table = read_table(cfg, name)
         assert {c for c in table.columns if table[c].dtype == object or str(table[c].dtype).startswith("str")} <= TEXT_FREE
-    assert not tokens.drop(columns="src_loss").isna().any().any()
+    assert not tokens.drop(columns=["src_loss", *ID_COLUMNS]).isna().any().any()
+    # Ids decode back into text, so only the classes whose text may be shown keep them (DECISIONS.md, D34).
+    shown = tokens["class"].isin(GALLERY_CLASSES)
+    assert shown.any() and (~shown).any()
+    assert tokens.loc[shown, list(ID_COLUMNS)].notna().all().all() and tokens.loc[~shown, list(ID_COLUMNS)].isna().all().all()
+    assert all(str(tokens[name].dtype) == "Int32" for name in ID_COLUMNS)
 
 
 def test_the_scores_match_the_model_run_by_hand(scored):
@@ -104,13 +111,16 @@ def test_the_scores_match_the_model_run_by_hand(scored):
     tokens = read_table(cfg, direction="A2B")
     docs = eval_docs(cfg)
     lm = make_lm(model)
-    for doc_id, text in zip(docs["doc_id"], docs["text"]):
+    for doc_id, text, cls in zip(docs["doc_id"], docs["text"], docs["class"]):
         ids, spans = encode(lm.tokenizer, text, "newline", 256)
         losses = next_token_losses(forward(lm, ids)[0], ids).numpy()
         part = tokens[tokens["doc_id"] == doc_id]
         assert np.allclose(part["loss_native"], losses[part["pos"]], atol=1e-5)
-        assert part["token_id"].tolist() == [ids[p] for p in part["pos"]]
-        assert part["next_token_id"].tolist() == [ids[p + 1] for p in part["pos"]]
+        if cls in GALLERY_CLASSES:
+            assert part["token_id"].tolist() == [ids[p] for p in part["pos"]]
+            assert part["next_token_id"].tolist() == [ids[p + 1] for p in part["pos"]]
+        else:
+            assert part[list(ID_COLUMNS)].isna().all().all()                                    # a web document's ids are its text
         assert list(zip(part["char_start"], part["char_end"])) == [spans[p] for p in part["pos"]]
         assert (part["n_chars"] == part["char_end"] - part["char_start"]).all()
         assert part["is_word_start"].all() and set(part["token_class"]) == {"digit"}           # every toy word is "w<number>"
@@ -496,6 +506,31 @@ def test_assess_names_each_failed_check():
     assert failed(selfmap=2.0009) == []
     _, failures = assess(summarize(table_of(GOOD, cls="code"), names), "A2B", vocab=50000)
     assert failures == ["A2B: no web documents were scored, so the control checks could not run"]
+
+
+def test_ids_are_withheld_for_every_class_that_may_not_be_shown():
+    classes = ["web", "wiki_en", "code", "punct"]
+    frame = pd.DataFrame({"class": classes, "token_id": np.array([5, 6, 7, 8], dtype=np.int32),
+                          "next_token_id": np.array([6, 7, 8, 9], dtype=np.int32), "loss_native": [0.1, 0.2, 0.3, 0.4]})
+    kept = withhold_ids(frame)
+    assert kept["token_id"].tolist() == [pd.NA, 6, pd.NA, 8] and kept["next_token_id"].tolist() == [pd.NA, 7, pd.NA, 9]
+    assert kept["loss_native"].tolist() == frame["loss_native"].tolist() and frame["token_id"].tolist() == [5, 6, 7, 8]   # a copy
+    # A table read back from disk has float ids where some are empty. A second pass changes nothing.
+    floats = kept.astype({"token_id": "float64", "next_token_id": "float64"})
+    again = withhold_ids(floats)
+    assert again["token_id"].tolist() == kept["token_id"].tolist() and str(again["token_id"].dtype) == "Int32"
+
+
+def test_the_committed_token_table_holds_no_ids_that_decode_into_withheld_text():
+    """Runs in a clone: it needs only ``results/tokens.parquet``."""
+    cfg = load_config(REPO_CONFIG)
+    if not (cfg.run_dir / "results" / "tokens.parquet").is_file():
+        pytest.skip("run `lir evaluate` first")
+    tokens = read_table(cfg)[["class", *ID_COLUMNS]]
+    shown = tokens["class"].isin(GALLERY_CLASSES)
+    assert set(tokens.loc[~shown, "class"]) == set(cfg["corpus"]["classes"]) - set(GALLERY_CLASSES)
+    assert tokens.loc[~shown, list(ID_COLUMNS)].isna().all().all()
+    assert tokens.loc[shown, list(ID_COLUMNS)].notna().all().all()
 
 
 # --------------------------------------------------------------------------- M5 acceptance, on the real models

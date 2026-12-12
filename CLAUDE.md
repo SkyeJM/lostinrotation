@@ -24,6 +24,7 @@ This repo is built from `Lost in Rotation build spec.md` (the spec). The spec is
 | --- | --- | --- |
 | `PROGRESS.md` | milestone status, acceptance evidence, next steps, open decisions | a milestone check passes or a blocker appears |
 | `DECISIONS.md` | departures from the spec and readings of ambiguous lines | any time the build differs from the spec |
+| `README.md` | the public face: status, commands, licences and credits | a source, a licence or a command changes; the full version is M8's |
 | `FINDINGS.md` | the decision rule (frozen) and the results | never by hand: `lir analyze` writes all of it except the decision rule, which it carries over unchanged |
 
 Add a file under `notes/` when a milestone needs working notes too long for `PROGRESS.md`, and link it from there. `notes/` also holds `randrot_floor_check.py`, the rerunnable evidence for `DECISIONS.md` D16. A script there is not a stage: it writes nothing under `runs/` and is not run by `pytest`, so rerun it by hand after any change to the layers, the maps or the controls, and update its docstring and D16 if the figures move.
@@ -93,7 +94,7 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 - A stage loads settings with `lir.config.load_config`, takes its seed from `cfg.seed`, writes under `cfg.run_dir`, and ends with `lir.manifest.update_manifest`.
 - Every command is built. `lir serve` and `lir probe` write nothing under `results/`, and `lir serve` does not touch the manifest.
 - States are row vectors. A layer is a 0-based index into the decoder blocks. Position 0 is never fit, patched or scored.
-- Result files keep `doc_id` and character offsets, never text.
+- Result files keep `doc_id` and character offsets, never text. A document's token ids decode back into its text, so `tokens.parquet` keeps `token_id` and `next_token_id` only for `lir.config.GALLERY_CLASSES` (`DECISIONS.md`, D34). `lir.evaluate.withhold_ids` empties the rest when the table is written, and `read_table` returns both columns as nullable integers.
 - Read a Hugging Face dataset with `lir.corpus.iter_rows`, never with `load_dataset(streaming=True)`: that iterator can hang the process at exit (`DECISIONS.md`, D8).
 - Tokenize a document with `lir.models.encode`, so the start rule is handled in one place. Both models use the `newline` rule; the record is `stages.probe.start_rule` in the manifest.
 - Load a model with `lir.models.load_lm`, run it with `forward` (cache off), read a block with `capture` and write one with `patch`. One model in memory at a time: call `unload` before the next.
@@ -138,3 +139,7 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 - Publishing the site is Skye's call. Do not deploy it or link the repo to a host without being asked.
 - A build made with `VITE_LIR_API` set shows the live form. Build for publishing without it.
 - Commit only when Skye asks.
+- The repo is public on GitHub since 2026-12-12. Everything committed is published on the next push, so check a new file for third-party text, token ids of `web` or `code`, machine names and paths before it is committed.
+- The history was rewritten once before publication (`DECISIONS.md`, D35). The original history held the ids that D34 removes: never push it, a bundle of it or an old ref, and never force-push `main`.
+- Commits use the name and the GitHub no-reply address in this repo's git config. Do not commit under a machine-derived address.
+- No test may need the network or a downloaded model. `pytest` has to pass in a fresh clone with the Hugging Face hub switched off; tests that need the run's states or maps skip there.

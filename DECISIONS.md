@@ -139,6 +139,33 @@ The spec's Data section asks for this wherever `dialogue` results appear, and th
 **D33. The explorer's look and name are placeholders.** (M7, 2026-12-11)
 The spec leaves the visual design to Skye, and no design or name has been given. The site is titled "Lost in Rotation", uses the system's fonts and a neutral palette (four series colours, which pass a colour-blind separation check on the light and the dark surface, and one blue ramp), and keeps every colour as a custom property at the top of `site/src/styles.css`, set once for each theme. Changing the look means changing that block. The site is not deployed: publishing it is Skye's call.
 
+**D34. `tokens.parquet` holds no token id for `web` and `code`.** (before publication, 2026-12-12)
+The spec's token table lists `token_id` and `next_token_id` for every row. Its Redistribution rule says that result files keep `doc_id` and character offsets, not text, because the `web` and `code` sources contain third-party text. The two collide: decoded with the receiver's tokenizer, the ids of all 150 `web` and all 150 `code` eval documents gave back each document word for word, 99% of its characters or more, in both directions. So the two id columns are empty for the classes outside `lir.config.GALLERY_CLASSES` and stay for the seven gallery classes, whose text is shown anyway and whose `next_token_id` the export decodes. `lir.evaluate.withhold_ids` does it when the table is written. No number reads an id: `freq_bin` and `src_comparable` are worked out while scoring. The table already committed was written back once through the stage's own writer, with no rerun of the eval. Every other column compared equal, and `lir analyze` and `lir export-site` then wrote the same bytes as before. A test checks the committed table. Skye chose this on 2026-12-12.
+
+**D35. The history was rewritten once, before the repo went public.** (before publication, 2026-12-12)
+Two things in the first eight commits could not be published. Three of them held the token table with the ids of D34. And no git identity was set while they were made, so their author was an address made from the machine's local name. Skye chose on 2026-12-12 to replace both. In the rewritten commits:
+
+- the author and committer are Skye's name with the GitHub account's no-reply address; both dates and every message are kept;
+- `tokens.parquet` is the table of D34 in the three commits that hold it (M5, M6, M7);
+- wherever a file records the id of an earlier commit, it records the rewritten id: `PROGRESS.md`, `FINDINGS.md`, `results/manifest.json` and the site's `summary.json`;
+- the note on the missing git identity in `PROGRESS.md` no longer names the machine.
+
+Nothing else differs: each rewritten commit was compared with its original, file by file. The run's own manifest, which is not committed, had the same two ids replaced (the commit that holds the decision rule, and the head at the eval run). After that `lir analyze` and `lir export-site` wrote `FINDINGS.md`, `results/manifest.json` and `summary.json` byte for byte as the rewritten M7 holds them, and the rule check of `lir analyze` reads the rule from the rewritten M0. The original history is not in the public repo. Its ids, for anyone who holds a copy:
+
+| Commit | Before | Now |
+| --- | --- | --- |
+| M0 | `0fa2ce0` | `d3e1c4d` |
+| M1 | `70e21a6` | `c033439` |
+| M2 | `f2a8f97` | `c8d7589` |
+| M3 | `9dadb8e` | `ae3cc17` |
+| M4 | `d6c0e9f` | `ec0d702` |
+| M5 | `ef58ddb` | `3a52f11` |
+| M6 | `836799e` | `704b039` |
+| M7 | `c5d426d` | `a60c38c` |
+
+**D36. The licence file and the text credits were written before M8.** (before publication, 2026-12-12)
+The spec puts the licences and the source credits in the README of M8. The repo went public before M8, and a public repo needs them from its first day. So `LICENSE` (MIT, as the spec says; a file beyond the spec's layout) and the README's "Licences and credits" section exist now. The copyright lines of GSM8K and of the ROME repository were read from their licence files on 2026-12-12, and their permission text compared equal to `LICENSE`. The rest of the README is still M8's, and so is the prior-work search that the spec asks for on the day of publication: the README says the write-up is not built. Two tests also changed so that a clone passes them: the toy export no longer reads titles from the network, and the ledger test reads the stage's own record only where the run's manifest holds one.
+
 ## Readings
 
 **R1. `manifest.json` is one file per run that every stage updates.** (M0, 2026-12-10)
@@ -296,3 +323,6 @@ Hovering, moving to a token with the arrow keys and tapping it all fill the same
 
 **R52. The ledger bars.** (M7, 2026-12-11)
 A negative line is drawn left of zero, and the number at the end of a bar is `excess_global`, the sum of the four lines. The verdict above the chart is built from the summary's numbers and the rule's thresholds, and the rule's own text is shown as written.
+
+**R53. Wikipedia's licence is stated twice.** (before publication, 2026-12-12)
+The manifest and the passage credits keep the string of the dataset card, "CC BY-SA 3.0, GFDL", as R9 says. Wikipedia's own copyright page, read on 2026-12-12, states CC BY-SA 4.0 and GFDL for its text and accepts a link to the article as attribution. The README gives both statements. Whether the credit line on the site should name 4.0 as well is open, and is worth settling before the site is deployed.
