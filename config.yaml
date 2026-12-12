@@ -33,7 +33,7 @@ corpus:
   declared_licences:           # used only where a dataset card states no licence
     azhx/counterfact: "MIT (upstream ROME repository, github.com/kmeng01/rome; the dataset card states none)"
 punct:
-  alphabet_file: data/alphabet.txt
+  characters: ".,!?~-:;*/"
   phrases_per_doc: [40, 60]
 evaluate:
   directions: [A2B, B2A]

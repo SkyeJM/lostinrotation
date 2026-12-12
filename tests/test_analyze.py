@@ -390,6 +390,25 @@ def test_a_clone_with_only_the_results_rebuilds_everything(analyzed, tmp_path):
     assert [name for name in before if before[name] != after[name]] == []
 
 
+def test_findings_say_when_the_config_has_changed_since_the_eval_run(analyzed):
+    """The hash printed under Reproduction is the eval run's. A config edited since then is named beside it."""
+    import copy
+
+    from lir.config import Config, config_hash
+
+    cfg, _ = analyzed
+    text = (cfg.root / FINDINGS).read_text()
+    assert f"Config hash `{cfg.hash[:12]}`" in text and "has changed since that run" not in text
+    raw = copy.deepcopy(cfg.raw)
+    raw["punct"]["phrases_per_doc"] = [41, 61]                             # a setting no result depends on once the corpus exists
+    edited = Config(path=cfg.path, raw=raw, hash=config_hash(raw))
+    assert edited.hash != cfg.hash
+    analyze.run(edited, echo=QUIET)
+    text = (cfg.root / FINDINGS).read_text()
+    assert f"Config hash `{cfg.hash[:12]}`" in text                        # still the hash the eval run recorded
+    assert f"`config.yaml` has changed since that run and now hashes to `{edited.hash[:12]}`" in text
+
+
 def test_analyze_refuses_without_an_eval_run(tmp_path):
     shutil.copy(REPO_CONFIG, tmp_path / "config.yaml")
     cfg = load_config(tmp_path / "config.yaml")

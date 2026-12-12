@@ -359,14 +359,15 @@ The isolated swap patches one position and leaves the rest native. On `web` unde
 
 ## Limits
 
-- The result covers one model pair and one layer pair, with both models under 3B parameters. A small pair may overstate what larger models lose.
+- The result covers one model pair and one layer pair, with both models under 3B parameters. [Plato's Imprint](https://divergentlabs.xyz/blog/platos-imprint) (Divergent Labs, November 30, 2026) reports that transfer into a receiver rose from 49% at 0.5B to 86% at 32B, so a small pair may overstate what larger models lose. That figure counts single-token fact swaps that succeed, from one donor model into six sizes of one receiver family. It is not a loss on running text.
 - The ledger is sequential and depends on fit size. The size check above says by how much.
 - Token positions line up only approximately across tokenizers. A into B, 84% of eval tokens pair exactly; B into A, 96% of eval tokens pair exactly.
 - Alignment in one pair says nothing about convergence across models. Those are separate questions.
 - Recovery is measured from the `mean` floor, and that floor is not equally neutral in the two models (see Controls).
 - `dialogue` text is machine-generated (SODA), so its numbers describe model-written dialogue.
-- `punct` uses a placeholder alphabet, so every `punct` number is provisional.
-- The comparison with other work, and the prior-work search, are added with the write-up.
+- [TransLatent](https://arxiv.org/abs/2612.09098) (a preprint of December 5, 2026), whose pairing rule and recovery measure this run uses, reports a recovery of 0.888 on held-out web text and 0.748 on Python code from one source model: the mean over 30 directed pairs of six models of 7B to 12B parameters (its Table A23). The nearest numbers here are those of `global`: A into B, 0.608 (0.591 to 0.625) on `web` and 0.665 (0.656 to 0.674) on `code`; B into A, 0.952 (0.945 to 0.957) on `web` and 0.824 (0.817 to 0.829) on `code`. They are not like for like. The models, their sizes and the map differ, and the `mean` floor is not equally neutral in the two models here.
+- The two works quoted above are a blog post and a preprint, not peer-reviewed papers. Their figures were read at the sources on December 12, 2026.
+- The nearest prior work appeared within two weeks of this project's design. `README.md` dates the latest prior-work search and lists what it found.
 
 ## Reproduction
 
@@ -383,6 +384,6 @@ lir evaluate --direction B2A --size-check
 lir analyze
 ```
 
-The run behind these numbers: macOS-26.2-arm64-arm-64bit, Python 3.12.15, torch 2.15.0, on `mps` in `float16`. `lir evaluate --direction A2B` took 60 minutes. `lir evaluate --direction B2A` took 35 minutes. Config hash `d2a3d1d3671f`, seed 0. The decision rule was committed as `d3e1c4d` on 2026-12-10, before the eval run.
+The run behind these numbers: macOS-26.2-arm64-arm-64bit, Python 3.12.15, torch 2.15.0, on `mps` in `float16`. `lir evaluate --direction A2B` took 60 minutes. `lir evaluate --direction B2A` took 35 minutes. Config hash `d2a3d1d3671f`, seed 0. The decision rule was committed as `d3e1c4d` on 2026-12-10, before the eval run. `config.yaml` has changed since that run and now hashes to `53ca8bb7b2f6`. `DECISIONS.md` records each change.
 
 `lir analyze` needs only the files under `results/`. It reuses the ladder table when the stored states are not on disk.

@@ -24,30 +24,30 @@ This repo is built from `Lost in Rotation build spec.md` (the spec). The spec is
 | --- | --- | --- |
 | `PROGRESS.md` | milestone status, acceptance evidence, next steps, open decisions | a milestone check passes or a blocker appears |
 | `DECISIONS.md` | departures from the spec and readings of ambiguous lines | any time the build differs from the spec |
-| `README.md` | the public face: status, commands, licences and credits | a source, a licence or a command changes; the full version is M8's |
+| `README.md` | the public face: one figure, the toy test, the commands, the repo map, the credits and licences, the dated prior-work search | a source, a licence, a command or the layout changes |
 | `FINDINGS.md` | the decision rule (frozen) and the results | never by hand: `lir analyze` writes all of it except the decision rule, which it carries over unchanged |
 
 Add a file under `notes/` when a milestone needs working notes too long for `PROGRESS.md`, and link it from there. `notes/` also holds `randrot_floor_check.py`, the rerunnable evidence for `DECISIONS.md` D16. A script there is not a stage: it writes nothing under `runs/` and is not run by `pytest`, so rerun it by hand after any change to the layers, the maps or the controls, and update its docstring and D16 if the figures move.
 
 ## Spec map
 
-Line numbers hold while the spec file is unedited. Headings are the stable reference.
+Line numbers hold while the spec file is unedited; they were last set on 2026-12-12, after the edit that `DECISIONS.md` D37 records. Headings are the stable reference.
 
 | Section | Lines |
 | --- | --- |
-| Scope, defaults, decisions for Skye | 44-79 |
-| Setup: environment, models, stages, outputs | 81-132 |
-| Default `config.yaml`, repo layout | 134-202 |
-| Data | 204-244 |
-| Method (1 pair, 2 fit, 3 patch, 4 controls, 5 layers, 6 isolated swap) | 246-307 |
-| Metrics and the token table | 309-350 |
-| Analysis: anatomy, ledger, decision rule, ladder | 352-394 |
-| Milestones and acceptance checks | 396-436 |
-| Explorer | 438-460 |
-| Write-up | 462-485 |
-| Pitfalls | 487-501 |
-| Stretch goals | 503-513 |
-| Appendix A (toy), Appendix B (sources) | 515-668 |
+| Scope, defaults, decisions for Skye | 44-76 |
+| Setup: environment, models, stages, outputs | 78-129 |
+| Default `config.yaml`, repo layout | 131-199 |
+| Data | 201-241 |
+| Method (1 pair, 2 fit, 3 patch, 4 controls, 5 layers, 6 isolated swap) | 243-304 |
+| Metrics and the token table | 306-347 |
+| Analysis: anatomy, ledger, decision rule, ladder | 349-391 |
+| Milestones and acceptance checks | 393-433 |
+| Explorer | 435-457 |
+| Write-up | 459-482 |
+| Pitfalls | 484-498 |
+| Stretch goals | 500-510 |
+| Appendix A (toy), Appendix B (sources) | 512-665 |
 
 | Milestone | Read |
 | --- | --- |
@@ -82,6 +82,7 @@ lir export-site                      # about 5 s on CPU; rewrites site/public/da
 (cd site && npm test)                # about 2 s; Vitest and jsdom, reads site/public/data
 (cd site && npm run build)           # type-checks, then writes site/dist (not committed)
 (cd site && npm run preview)         # serves site/dist on this machine
+(cd site && LIR_SITE_BASE=/projects/lostinrotation/ npm run build)   # the build for the explorer's address (DECISIONS.md, D38)
 lir serve                            # live mode on 127.0.0.1:8765; loads both models and runs until Ctrl-C
 (cd site && VITE_LIR_API=http://127.0.0.1:8765 npm run dev)   # the site with the live form, against a running lir serve
 lir rehydrate                        # token text for local use, written outside results/
@@ -126,7 +127,7 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 
 - The spec's sources (TransLatent, Plato's Key, iKey and others) date from November and December 2026. Fetch them when a milestone needs them; do not write their code or numbers from memory. `lir.pairing.pair_positions` is ported from github.com/poloclub/TransLatent at commit `3ce7836`; clone it again to read more of it, and do not import its package.
 - Position 0 has a norm about 200 times the others in both models. One such state among thousands of ordinary ones collapses a fitted map. Check for outsized states wherever states are stored or fit (`lir.probe.outsized_states`).
-- `data/alphabet.txt` is Skye's to write. Do not create it. While it is absent, use the placeholder alphabet and label `punct` results provisional.
+- The `punct` characters are `punct.characters` in the config. The run was not repeated when that key replaced a file, so the stage records in the manifest still say `punct_provisional` and `generated (placeholder alphabet)` (`DECISIONS.md`, D37). Do not read them as a caveat on the numbers, and do not rerun `lir corpus` to tidy them: that makes every GPU stage stale.
 - The decision rule in `FINDINGS.md` must be committed to git before `lir evaluate` first runs (M6 acceptance). `lir evaluate` refuses to run while `FINDINGS.md` is untracked or modified, which includes the time between a run of `lir analyze` and the commit of what it wrote. The size check has no such guard.
 - `lir analyze` refuses to write `FINDINGS.md` when its decision-rule section differs from the one in the commit the eval run recorded. Do not work around it.
 - Most of the loss into Granite falls on inexactly paired tokens (`results/tables/pairing.csv`). Before reading a difference between the two directions as a property of the models, check it on exactly paired tokens.
@@ -136,8 +137,9 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 - `float16` on MPS is not bit-identical between batch shapes. Compare losses with a tolerance, never with `==`.
 - A long GPU stage dies if the Mac sleeps. Start it under `caffeinate -i`.
 - `site/public/data/` is committed and holds gallery text (D27). Never write `web` or `code` text there, or anywhere under `results/`.
-- Publishing the site is Skye's call. Do not deploy it or link the repo to a host without being asked.
+- Publishing the site is Skye's call. Do not deploy it or link the repo to a host without being asked. Its address is to be `skyejackelmarken.com/projects/lostinrotation` (D38); the personal site is another project, outside this repo, and is not to be changed from here without being asked.
 - A build made with `VITE_LIR_API` set shows the live form. Build for publishing without it.
+- `notebooks/colab_gpu_stages.ipynb` has never been run (D39). Keep its first cell saying so until it has.
 - Commit only when Skye asks.
 - The repo is public on GitHub since 2026-12-12. Everything committed is published on the next push, so check a new file for third-party text, token ids of `web` or `code`, machine names and paths before it is committed.
 - The history was rewritten once before publication (`DECISIONS.md`, D35). The original history held the ids that D34 removes: never push it, a bundle of it or an old ref, and never force-push `main`.

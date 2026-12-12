@@ -221,6 +221,37 @@ def test_a_sweep_made_with_other_settings_is_stale(toy_run):
     assert frozen_settings(load_config(cfg.path))["stale"]
 
 
+def test_the_earlier_spelling_of_the_punct_setting_is_the_same_setting(toy_run):
+    """A sweep recorded while the punct section named a file is current for the same ten characters only (D37)."""
+    from lir.config import config_hash
+    from lir.manifest import EARLIER_PUNCT_CHARACTERS, accepted_settings_hashes, manifest_path, sweep_settings
+
+    cfg, _ = toy_run
+    sweep.run(cfg, echo=lambda line: None)
+    raw = yaml.safe_load(cfg.path.read_text())
+    assert raw["punct"]["characters"] == EARLIER_PUNCT_CHARACTERS
+    # The record as a sweep under the earlier spelling wrote it: the same settings, the section spelled the old way.
+    earlier = {"alphabet_file": "data/alphabet.txt", "phrases_per_doc": raw["punct"]["phrases_per_doc"]}
+    earlier_hash = config_hash({**sweep_settings(cfg), "punct": earlier})
+    manifest = read_manifest(cfg)
+    assert manifest["stages"]["sweep"]["settings_hash"] != earlier_hash
+    manifest["stages"]["sweep"]["settings_hash"] = earlier_hash
+    manifest_path(cfg).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    assert accepted_settings_hashes(cfg) == {earlier_hash, sweep.sweep_settings_hash(cfg)}
+    assert not frozen_settings(cfg)["stale"]
+    # Other characters are other settings: the earlier spelling never stood for them.
+    raw["punct"]["characters"] = ".,!?~-:;*+"
+    cfg.path.write_text(yaml.safe_dump(raw))
+    changed = load_config(cfg.path)
+    assert accepted_settings_hashes(changed) == {sweep.sweep_settings_hash(changed)}
+    assert frozen_settings(changed)["stale"]
+    # And with the ten characters back, any other setting the sweep depends on still makes the record stale.
+    raw["punct"]["characters"] = EARLIER_PUNCT_CHARACTERS
+    raw["punct"]["phrases_per_doc"] = [2, 3]
+    cfg.path.write_text(yaml.safe_dump(raw))
+    assert frozen_settings(load_config(cfg.path))["stale"]
+
+
 # --------------------------------------------------------------------------- M3 acceptance, on the real models
 
 

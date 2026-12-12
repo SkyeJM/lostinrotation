@@ -42,7 +42,7 @@ _REQUIRED = {
         "max_chars",
         "max_tokens",
     ),
-    "punct": ("alphabet_file", "phrases_per_doc"),
+    "punct": ("characters", "phrases_per_doc"),
     "evaluate": ("directions", "conditions", "isolated_positions_per_doc", "gallery_docs_per_class"),
     "analysis": ("bootstrap_resamples", "context_band_edges", "ladder_sample", "ladder_nulls"),
 }
@@ -145,6 +145,9 @@ def validate(raw: Any) -> None:
     declared = raw["corpus"].get("declared_licences") or {}
     if not isinstance(declared, dict) or not all(isinstance(v, str) and v.strip() for v in declared.values()):
         raise ConfigError("corpus.declared_licences: expected a mapping from dataset id to a licence string")
+    characters = raw["punct"]["characters"]
+    if not isinstance(characters, str) or len(characters) < 2 or len(set(characters)) != len(characters):
+        raise ConfigError("punct.characters: expected a string of at least two different characters")
     low, high = raw["punct"]["phrases_per_doc"]
     if not 0 < low <= high:
         raise ConfigError("punct.phrases_per_doc: expected [low, high] with 0 < low <= high")

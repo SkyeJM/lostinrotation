@@ -71,9 +71,6 @@ The project measures one existing alignment method on one model pair. It does no
 
 **Decisions for Skye**
 
-- [ ] Put the ten-character alphabet in `data/alphabet.txt` on one line.
-
-  Until then the pipeline uses the placeholder `. , ! ? ~ - : ; * /` and labels the `punct` results as provisional.
 - [ ] Choose where the GPU stages run: Colab, which is the default, or a local machine.
 - [ ] Choose the explorer's name and URL.
 - [ ] Decide whether the replication pair in Stretch goals is worth a paid GPU session.
@@ -158,7 +155,7 @@ corpus:
   max_chars: 1200
   max_tokens: 256
 punct:
-  alphabet_file: data/alphabet.txt
+  characters: ".,!?~-:;*/"
   phrases_per_doc: [40, 60]
 evaluate:
   directions: [A2B, B2A]
@@ -215,7 +212,7 @@ The corpus has nine content classes that run from the fitting distribution outwa
 | `french` | `wikimedia/wikipedia`, `20231101.fr` | opening of one article | yes |
 | `structured` | `azhx/counterfact` | eight records per document, as JSON lines or as CSV with a header | yes |
 | `poetry` | `biglam/gutenberg-poetry-corpus` | 16 consecutive lines from one book | yes |
-| `punct` | generated | phrases over the ten-character alphabet | yes |
+| `punct` | generated | phrases over ten punctuation characters | yes |
 
 `wiki_en` is a near shift from `web`. It also supplies the gallery's English prose, because `web` text cannot be shown.
 
@@ -233,7 +230,7 @@ The corpus has nine content classes that run from the fitting distribution outwa
 - an alternation: two characters alternating for 4 to 12 characters;
 - a walk: 3 to 12 characters drawn at random.
 
-The generator reads the alphabet from `data/alphabet.txt`. If the alphabet contains the space character, phrases are separated by newlines instead.
+The generator draws from the ten characters `. , ! ? ~ - : ; * /`, set as `punct.characters` in the config. If the set contains the space character, phrases are separated by newlines instead.
 
 **Redistribution.** Licences differ by source, and the `web` and `code` sources contain third-party text.
 

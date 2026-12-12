@@ -22,7 +22,7 @@ export function MethodView({ summary }: { summary: Summary }) {
   const cell = (direction: string, condition: string) =>
     classes.find((row) => row.direction === direction && row.class === first && row.condition === condition);
   const controls = ["mean", "tokonly", "global", "randrot", "otherdoc", "selfmap"].filter((name) => summary.conditions.includes(name));
-  const provisional = summary.classes.filter((c) => c.note);
+  const noted = summary.classes.filter((c) => c.note);
   return (
     <section aria-labelledby="method-title">
       <h2 id="method-title">Method</h2>
@@ -107,7 +107,7 @@ export function MethodView({ summary }: { summary: Summary }) {
         </li>
         <li>Alignment in one pair says nothing about convergence across models. Those are separate questions.</li>
         <li>Recovery is measured from the <code>mean</code> floor, and that floor is not equally neutral in the two models.</li>
-        {provisional.map((c) => (
+        {noted.map((c) => (
           <li key={c.id}><code>{c.id}</code>: {c.note}</li>
         ))}
         <li>The passages shown are the first eval documents of each class in corpus order. They illustrate the numbers and are not a sample chosen to prove them.</li>

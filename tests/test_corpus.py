@@ -19,6 +19,8 @@ import pytest
 from lir import corpus as C
 from lir.config import load_config
 
+CHARACTERS = ".,!?~-:;*/"      # the spec's ten characters: punct.characters in the config
+
 REPO_CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 
@@ -98,21 +100,21 @@ def test_prepare_skips_what_the_token_cut_leaves_too_short():
 
 
 def test_punct_documents_are_seeded_and_independent():
-    args = (C.PLACEHOLDER_ALPHABET, 0)
+    args = (CHARACTERS, 0)
     first = C.punct_document(*args, 5, (40, 60))
     assert first == C.punct_document(*args, 5, (40, 60))
     assert first != C.punct_document(*args, 6, (40, 60))
-    assert first != C.punct_document(C.PLACEHOLDER_ALPHABET, 1, 5, (40, 60))
+    assert first != C.punct_document(CHARACTERS, 1, 5, (40, 60))
 
 
 def test_punct_phrases_follow_the_three_families():
-    alphabet = C.PLACEHOLDER_ALPHABET
+    characters = CHARACTERS
     families = Counter()
     for index in range(200):
-        phrases = C.punct_document(alphabet, 0, index, (40, 60)).split(" ")
+        phrases = C.punct_document(characters, 0, index, (40, 60)).split(" ")
         assert 40 <= len(phrases) <= 60
         for phrase in phrases:
-            assert set(phrase) <= set(alphabet)
+            assert set(phrase) <= set(characters)
             kinds = set(phrase)
             is_run = len(kinds) == 1 and 2 <= len(phrase) <= 8
             is_alternation = (
@@ -126,27 +128,12 @@ def test_punct_phrases_follow_the_three_families():
     assert all(0.28 < families[name] / total < 0.39 for name in ("run", "alternation", "walk")), families
 
 
-def test_punct_uses_newlines_when_the_alphabet_holds_a_space():
-    alphabet = " .,!?~-:;*"
-    assert C.punct_separator(alphabet) == "\n"
-    document = C.punct_document(alphabet, 0, 0, (40, 60))
+def test_punct_uses_newlines_when_the_characters_hold_a_space():
+    characters = " .,!?~-:;*"
+    assert C.punct_separator(characters) == "\n"
+    document = C.punct_document(characters, 0, 0, (40, 60))
     assert 40 <= len(document.split("\n")) <= 60
-    assert C.punct_separator(C.PLACEHOLDER_ALPHABET) == " "
-
-
-def test_read_alphabet(tmp_path):
-    path = tmp_path / "alphabet.txt"
-    assert C.read_alphabet(path) == (C.PLACEHOLDER_ALPHABET, True)
-    path.write_text("abcdefghij\n")
-    assert C.read_alphabet(path) == ("abcdefghij", False)
-    path.write_text("a b c d e f g h i j\n")  # the spaced form the spec uses to print the placeholder
-    assert C.read_alphabet(path) == ("abcdefghij", False)
-    path.write_text(" bcdefghij")  # a space may be one of the ten
-    assert C.read_alphabet(path) == (" bcdefghij", False)
-    for bad in ("abcdefghi\n", "abcdefghijk\n", "aacdefghij\n", "abcde\nfghij\n"):
-        path.write_text(bad)
-        with pytest.raises(C.CorpusError):
-            C.read_alphabet(path)
+    assert C.punct_separator(CHARACTERS) == " "
 
 
 # --------------------------------------------------------------------------- candidates and renderers

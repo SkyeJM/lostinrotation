@@ -36,6 +36,7 @@ def test_repo_config_holds_the_spec_defaults():
     assert tuple(cfg["corpus"]["classes"]) == CLASSES
     assert tuple(cfg["evaluate"]["conditions"]) == CONDITIONS
     assert cfg["map"]["n_fit_positions"] == 30000
+    assert cfg["punct"]["characters"] == ".,!?~-:;*/" and cfg["punct"]["phrases_per_doc"] == [40, 60]
     assert cfg.run_dir == REPO_CONFIG.parent / "runs" / "default"
     assert len(cfg.hash) == 64
 
@@ -61,6 +62,9 @@ def test_hash_ignores_formatting_and_tracks_values(cfg_path):
         lambda raw: raw.update(run_id="../elsewhere"),
         lambda raw: raw["corpus"].update(declared_licences={"some/dataset": ""}),
         lambda raw: raw["corpus"].update(max_docs_per_work=0),
+        lambda raw: raw["punct"].update(characters="..,"),          # a repeated character
+        lambda raw: raw["punct"].update(characters="."),            # an alternation needs two
+        lambda raw: raw["punct"].pop("characters"),
     ],
 )
 def test_bad_config_is_refused(cfg_path, edit):

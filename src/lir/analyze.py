@@ -56,6 +56,17 @@ RUNG_STATISTIC = {
 BOOT_STREAM = 41             # keeps the bootstrap apart from any other use of the seed
 LADDER_STREAM = 43
 LADDER_KEY = 500             # names the ladder's random rotations; the randrot control uses the direction alone
+# Figures quoted from other work in the limits of FINDINGS.md, each read at its source on QUOTED_ON (DECISIONS.md, R54).
+# They are the only numbers in FINDINGS.md that no file under results/ holds.
+QUOTED_ON = "December 12, 2026"
+IMPRINT = {
+    "link": "[Plato's Imprint](https://divergentlabs.xyz/blog/platos-imprint)", "by": "Divergent Labs, November 30, 2026",
+    "small": ("49%", "0.5B"), "large": ("86%", "32B"),
+}
+TRANSLATENT = {
+    "link": "[TransLatent](https://arxiv.org/abs/2612.09098)", "by": "a preprint of December 5, 2026",
+    "recovery": {"web": ("held-out web text", "0.888"), "code": ("Python code", "0.748")},
+}
 FINDINGS = "FINDINGS.md"
 RULE_HEADING = "## Decision rule"
 UNRELEASED_STAGES = ("analyze", "export_site")
@@ -1200,7 +1211,10 @@ def render_findings(tables: dict[str, Any], facts: dict[str, Any], rule: str) ->
 
     add("## Limits\n")
     limits = [
-        "The result covers one model pair and one layer pair, with both models under 3B parameters. A small pair may overstate what larger models lose.",
+        "The result covers one model pair and one layer pair, with both models under 3B parameters. "
+        f"{IMPRINT['link']} ({IMPRINT['by']}) reports that transfer into a receiver rose from {IMPRINT['small'][0]} at {IMPRINT['small'][1]} "
+        f"to {IMPRINT['large'][0]} at {IMPRINT['large'][1]}, so a small pair may overstate what larger models lose. That figure counts "
+        "single-token fact swaps that succeed, from one donor model into six sizes of one receiver family. It is not a loss on running text.",
         "The ledger is sequential and depends on fit size. The size check above says by how much.",
         "Token positions line up only approximately across tokenizers. "
         + "; ".join(f"{arrow[d]}, {_pct(facts['exact'][d])} of eval tokens pair exactly" for d in directions) + ".",
@@ -1209,9 +1223,26 @@ def render_findings(tables: dict[str, Any], facts: dict[str, Any], rule: str) ->
     ]
     if facts["has_dialogue"]:
         limits.append("`dialogue` text is machine-generated (SODA), so its numbers describe model-written dialogue.")
-    if facts["punct_provisional"]:
-        limits.append("`punct` uses a placeholder alphabet, so every `punct` number is provisional.")
-    limits.append("The comparison with other work, and the prior-work search, are added with the write-up.")
+    quoted = [cls for cls in TRANSLATENT["recovery"] if all(cls in class_order[d] for d in directions)]
+    if quoted:
+        theirs = " and ".join(f"{TRANSLATENT['recovery'][cls][1]} on {TRANSLATENT['recovery'][cls][0]}" for cls in quoted)
+        ours = "; ".join(
+            f"{arrow[d]}, " + " and ".join(f"{_ci(cell(d, cls, 'global'), 'recovery')} on `{cls}`" for cls in quoted) for d in directions
+        )
+        limits.append(
+            f"{TRANSLATENT['link']} ({TRANSLATENT['by']}), whose pairing rule and recovery measure this run uses, reports a recovery of "
+            f"{theirs} from one source model: the mean over 30 directed pairs of six models of 7B to 12B parameters (its Table A23). "
+            f"The nearest numbers here are those of `global`: {ours}. They are not like for like. The models, their sizes and the map "
+            "differ, and the `mean` floor is not equally neutral in the two models here."
+        )
+    limits.append(
+        ("The two works quoted above are a blog post and a preprint" if quoted else "The work quoted above is a blog post")
+        + f", not peer-reviewed papers. Their figures were read at the sources on {QUOTED_ON}."
+    )
+    limits.append(
+        "The nearest prior work appeared within two weeks of this project's design. `README.md` dates the latest prior-work search "
+        "and lists what it found."
+    )
     out += [f"- {item}" for item in limits]
     add("")
 
@@ -1224,6 +1255,10 @@ def render_findings(tables: dict[str, Any], facts: dict[str, Any], rule: str) ->
             f"`{run['dtype']}`. " + " ".join(f"`lir evaluate --direction {d}` took {_duration(run['seconds'][d])}." for d in directions if d in run["seconds"])
             + f" Config hash `{facts['config_hash'][:12]}`, seed {facts['seed']}. The decision rule was committed as `{facts['rule_commit']}`"
             + (f" on {facts['rule_date']}" if facts.get("rule_date") else "") + ", before the eval run."
+            + (
+                f" `config.yaml` has changed since that run and now hashes to `{facts['config_hash_now'][:12]}`. `DECISIONS.md` records each change."
+                if facts.get("config_hash_now") and facts["config_hash_now"] != facts["config_hash"] else ""
+            )
         )
         add("")
     add("`lir analyze` needs only the files under `results/`. It reuses the ladder table when the stored states are not on disk.")
@@ -1393,12 +1428,11 @@ def run(cfg: Config, echo: Callable[[str], None] = print) -> dict[str, Any]:
         "failures": {d: list(scored[d].get("failures", [])) for d in directions},
         "vocab": {d: scored[d].get("vocab") for d in directions},
         "exact": {d: float(tokens_all[tokens_all["direction"] == d]["exact"].mean()) for d in directions},
-        "punct_provisional": bool(stages.get("corpus", {}).get("punct_provisional")) and "punct" in class_list,
         "has_dialogue": "dialogue" in class_list,        # spec, Data: say that SODA is machine-generated wherever it appears
         "n_fit_positions": int(cfg["map"]["n_fit_positions"]),
         "size": size_facts,
         "ladder_sample": int(cfg["analysis"]["ladder_sample"]), "ladder_nulls": int(cfg["analysis"]["ladder_nulls"]),
-        "config_hash": first["config_hash"], "seed": first["seed"],
+        "config_hash": first["config_hash"], "config_hash_now": cfg.hash, "seed": first["seed"],
         "rule_commit": (rule_record.get("commit") or "unknown")[:7], "rule_date": (rule_record.get("committed_at") or "")[:10],
         "commands": [
             "lir corpus", "lir sweep", "lir extract --model A", "lir extract --model B", "lir fit",

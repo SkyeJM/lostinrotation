@@ -115,7 +115,7 @@ def frozen_settings(cfg: Config, blocks: dict[str, int] | None = None) -> dict[s
             "layers": layers,
             "standardize": standardize,
             "from": "sweep",
-            "stale": sweep.get("settings_hash") != sweep_settings_hash(cfg),
+            "stale": sweep.get("settings_hash") not in accepted_settings_hashes(cfg),
         }
     known = {role: entry.get("blocks") for role, entry in manifest.get("models", {}).items()}
     known.update(blocks or {})
@@ -129,9 +129,9 @@ def frozen_settings(cfg: Config, blocks: dict[str, int] | None = None) -> dict[s
     }
 
 
-def sweep_settings_hash(cfg: Config) -> str:
-    """The hash of every setting a sweep's result depends on. A change in any of them makes the result stale."""
-    return config_hash({
+def sweep_settings(cfg: Config) -> dict[str, Any]:
+    """Every setting a sweep's result depends on."""
+    return {
         "seed": cfg.seed,
         "models": cfg["models"],
         "start_rule": cfg["start_rule"],
@@ -141,4 +141,31 @@ def sweep_settings_hash(cfg: Config) -> str:
         "corpus": cfg["corpus"],
         "punct": cfg["punct"],
         "directions": cfg["evaluate"]["directions"],
-    })
+    }
+
+
+def sweep_settings_hash(cfg: Config) -> str:
+    """The hash of every setting a sweep's result depends on. A change in any of them makes the result stale."""
+    return config_hash(sweep_settings(cfg))
+
+
+# One setting has been spelled two ways. Until 2026-12-12 the `punct` section named a file for its characters,
+# and with no such file the corpus stage used the ten below. Since then the section holds the characters
+# themselves (DECISIONS.md, D37). A sweep recorded under the first spelling was made with the same settings
+# as a config that holds exactly these ten, and with no other.
+EARLIER_PUNCT_SPELLING = {"alphabet_file": "data/alphabet.txt"}
+EARLIER_PUNCT_CHARACTERS = ".,!?~-:;*/"
+
+
+def accepted_settings_hashes(cfg: Config) -> set[str]:
+    """The hashes that stand for this config's sweep settings: its own, and the earlier spelling of the same settings.
+
+    The earlier spelling counts only while `punct.characters` is the ten characters that spelling stood for.
+    Any change to them, or to any other setting, leaves a recorded sweep stale as before.
+    """
+    hashes = {sweep_settings_hash(cfg)}
+    punct = cfg["punct"]
+    if punct.get("characters") == EARLIER_PUNCT_CHARACTERS:
+        earlier = {**{k: v for k, v in punct.items() if k != "characters"}, **EARLIER_PUNCT_SPELLING}
+        hashes.add(config_hash({**sweep_settings(cfg), "punct": earlier}))
+    return hashes

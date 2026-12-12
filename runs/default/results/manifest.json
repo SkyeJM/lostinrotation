@@ -94,7 +94,7 @@
       }
     },
     "punct": {
-      "alphabet_file": "data/alphabet.txt",
+      "characters": ".,!?~-:;*/",
       "phrases_per_doc": [
         40,
         60
@@ -104,7 +104,7 @@
     "seed": 0,
     "start_rule": "probe"
   },
-  "config_hash": "d2a3d1d3671f3b948110fc6b639e2ddfa1f6bdf8593b094a8c2d93c66a2e445e",
+  "config_hash": "53ca8bb7b2f6e1ac873560df7f041e3e35706edf12a0e67327e91832b838ee58",
   "licences": {
     "HuggingFaceFW/fineweb-edu:sample-10BT": "odc-by",
     "allenai/soda": "cc-by-4.0",
