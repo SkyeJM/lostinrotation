@@ -98,6 +98,47 @@ M6 asks that every number in `FINDINGS.md` be written by code from `tokens.parqu
 **D23. Two tables beyond the spec's analysis: `pairing.csv` and `isolated.csv`.** (M6, 2026-12-11)
 The spec asks for `exact` as an anatomy group. `pairing.csv` goes one step further and gives, per class, the excess loss on exactly and inexactly paired tokens and the share of `excess_global` and of the residual that falls on the inexact ones. It was added because that share turned out to be most of the loss in one direction. `isolated.csv` sets the isolated swap beside the full swap at the same positions; the spec stores the isolated rows and names no summary.
 
+**D24. A passage file holds the passages that fit under 1 MB, which is 7 to 10 of the 30.** (M7, 2026-12-11)
+The spec asks for up to 30 passages per gallery class, each token with its `kl`, `loss` and top-3 predictions under every condition, and for every file under 1 MB. The two do not fit together. In the most compact form tried, a token costs about 300 bytes over two directions and ten conditions, and 30 passages come to 2.9 to 4.4 MB per class. The size limit was kept. A file holds whole documents, both directions and every condition, and takes documents in corpus order until the next one would reach 1,000,000 bytes: 7 for `wiki_en` and `french`, 8 for `math`, `poetry` and `punct`, 9 for `dialogue`, 10 for `structured`. `summary.json` records how many of the 30 each file holds, and the site says so under the passage. Three other ways to spend the megabyte, for Skye to choose between: cut each passage to its first tokens and show more of them; write one file per class and direction, which about doubles the count and the number of files; or leave the controls out of the passage files.
+
+**D25. The passage files are columnar and do not store a token's text.** (M7, 2026-12-11)
+The data contract says each token carries its text. A passage carries its text once, and a token's text is the passage text at the token's character span, which the site slices out. Predictions refer to one table of strings per file, probabilities are whole percents, and `loss` and `kl` keep two decimals. All of it is for size (D24). A token's scores describe the prediction made after reading it (R50). `summary.json` holds four of the analysis tables as they are in `results/tables/`: `classes`, `ledger`, `anatomy` and `pairing`.
+
+**D26. `lir export-site` reads a title and a link for each passage from the corpus sources.** (M7, 2026-12-11)
+M7 asks that every gallery passage show its source credit. The corpus keeps each document's dataset, row and licence, and no title. The export reads the `title` and `url` columns of the Wikipedia rows and the `gutenberg_id` of the poetry rows, from the same datasets at the same pinned commits, and keeps them in `runs/<run_id>/gallery_credits.json`, which is not committed. No new source is involved. The first export needs the network; later ones read the cache. The export also needs `corpus.parquet`, so it runs where the corpus has been built, not in a bare clone.
+
+**D27. `site/public/data/` is committed, and it holds text.** (M7, 2026-12-11)
+Result files keep no text, and under `runs/` only `results/` is committed. The site's data is the one place where text is published: the gallery passages, from the seven classes whose licences the spec cleared for display. A host builds the site from the repo, so the data has to be in it. `lir export-site` refuses a gallery table that holds any other class, so `web` and `code` text cannot reach these files, and a test checks the files on disk. The files are 6.5 MB together. `site/dist/` and `site/node_modules/` are not committed.
+
+**D28. `lir export-site` has an `--out` option, and its manifest record stays out of the released manifest.** (M7, 2026-12-11)
+`--out` writes the files somewhere other than `site/public/data/`, which the tests use. The stage records itself in the run's manifest. `results/manifest.json`, the copy a clone reads (D21), leaves it out for the same reason it leaves out `analyze`: its timestamp would change a committed file on every export.
+
+**D29. Three things in the explorer that the spec does not ask for.** (M7, 2026-12-11)
+The Anatomy view has a third chart, excess loss by pairing, because most of the loss into Granite falls on inexactly paired tokens (D23), and its switch offers `tokonly` beside the four maps. The Passage view offers the controls in a second picker beside the map switch, since the file holds them. It also marks an inexactly paired token with a dotted underline, and prints the passage's mean KL under the selected map. The views, the switch through `global`, `pooled`, `local` and `flex`, and the hover contents are as the spec has them.
+
+**D30. `lir serve`: what it adds to the spec's one line.** (M7, 2026-12-11)
+The spec asks for `POST /translate` with a text body, answering one passage in the gallery's JSON shape. As built:
+
+- The module is `src/lir/serve.py`, beyond the layout. It uses the standard library's HTTP server and adds no dependency.
+- The answer is a passage file with one passage, because a passage's predictions cannot be read without the file's string table. It holds both directions. Its credit says the text was sent to live mode and is not stored.
+- Two optional query parameters: `class` picks whose `local` and `flex` maps are used (the first class by default), and `direction` limits the answer to one. The bare call of the spec works.
+- `otherdoc` is left out. One text has no next document.
+- The text is scored by the eval stage's own functions, and a live state goes through the stored states' number type first, as the states the maps were fit on did. For three gallery passages the live answer equals the exported one at every token, in both directions and under every condition.
+- Both models stay in memory, against the rule of one model at a time. A gallery passage then takes 2 to 4 seconds on this Mac. Loading a model for each request would add its load time to every one.
+- "Local only" is enforced: the server listens on 127.0.0.1 with no option to change that, and refuses a request whose `Host` is not this machine or whose `Origin` is a page served from elsewhere, before any model runs. A body over 20,000 bytes is refused. Nothing is written to disk, the log names the request and never the text, and the manifest is not touched.
+- `GET /health` lists the run's directions, classes and conditions.
+
+The site shows the live form only in a build made with `VITE_LIR_API` set. A deployed build has no such variable and no form.
+
+**D31. `FINDINGS.md` now says that `dialogue` text is machine-generated.** (M7, 2026-12-11)
+The spec's Data section asks for this wherever `dialogue` results appear, and the M6 findings left it out. `render_findings` now writes it in the opening paragraph and in the limits, when the run has the class. `lir analyze` was rerun: `FINDINGS.md` changed by those two sentences, and no table, figure or number moved. The decision-rule section is unchanged. The site says it in the passage credit, under the ledger and anatomy charts and on the Method page.
+
+**D32. Files beyond the layout, and one helper removed.** (M7, 2026-12-11)
+`tests/test_export_site.py` checks the encoders on small inputs, runs the export end to end on the tiny model, and then checks the files under `site/public/data/` against the committed analysis. `tests/test_serve.py` runs the translator on the tiny model, compares a live passage with the eval run's rows for the same document, and speaks to the server over a real socket. The site has its own tests in `site/src/*.test.ts` and `*.test.tsx`, run by `npm test` with Vitest and jsdom; `site/src/testdata.ts` reads the exported files for them. `cli._not_built` and its test are gone, because every command is built; a test now checks that.
+
+**D33. The explorer's look and name are placeholders.** (M7, 2026-12-11)
+The spec leaves the visual design to Skye, and no design or name has been given. The site is titled "Lost in Rotation", uses the system's fonts and a neutral palette (four series colours, which pass a colour-blind separation check on the light and the dark surface, and one blue ramp), and keeps every colour as a custom property at the top of `site/src/styles.css`, set once for each theme. Changing the look means changing that block. The site is not deployed: publishing it is Skye's call.
+
 ## Readings
 
 **R1. `manifest.json` is one file per run that every stage updates.** (M0, 2026-12-10)
@@ -237,3 +278,21 @@ It is computed on tokens where `src_loss` is filled. The share is of `excess_fle
 
 **R46. The limits in `FINDINGS.md` quote no figure from another work yet.** (M6, 2026-12-11)
 The spec's limits cite numbers from Plato's Imprint. The working rules say not to write a source's numbers from memory, and the sources are fetched in M8, so the comparison is added with the write-up.
+
+**R47. "The built site works with no network."** (M7, 2026-12-11)
+Read as: once the built files are served, the site asks nothing of any other host. It loads no font, script, style or image from elsewhere, and its only requests are for its own page, its two assets and the JSON under `data/`. Addresses of other sites appear only as links the reader may follow: the sources on the Method page and the passage credits. This was checked in the build output and in a browser's request log, with the build served from a subfolder by a plain static server. It is not read as opening `index.html` from disk: browsers refuse module scripts and `fetch` on `file:` pages.
+
+**R48. The colour scale.** (M7, 2026-12-11)
+The spec says tokens are shaded by `kl` and that the scale has a legend. The scale has seven steps with edges at 0.1, 0.5, 1, 2, 4 and 8 nats, in one hue. It is the same for every passage, map and direction, so a shade means the same thing everywhere. A token's value is in its label for screen readers and in the panel, to two decimals.
+
+**R49. Which passages are shown.** (M7, 2026-12-11)
+The first eval documents of each gallery class in corpus order, as many as fit (D24). The eval run stored predictions for the first 30, also in corpus order. None is chosen by hand, and the site says so.
+
+**R50. A token's scores are those of the prediction made after it.** (M7, 2026-12-11)
+`kl` and `loss` in the token table belong to a position: the receiver's state there was replaced, and its prediction of the next token was scored. The Passage view shades the token at that position, and its panel names the actual next token beside the top-3 predictions. Text before the first scored token and after the last one is shown without shading.
+
+**R51. "Hovering a token."** (M7, 2026-12-11)
+Hovering, moving to a token with the arrow keys and tapping it all fill the same panel, so nothing is shown on hover alone. The panel sits beside the passage on a wide screen and stays at the bottom of the screen on a narrow one. The view, the direction, the class, the passage and the map are kept in the address, so a link reopens the same token view.
+
+**R52. The ledger bars.** (M7, 2026-12-11)
+A negative line is drawn left of zero, and the number at the end of a bar is `excess_global`, the sum of the four lines. The verdict above the chart is built from the summary's numbers and the rule's thresholds, and the rule's own text is shown as written.

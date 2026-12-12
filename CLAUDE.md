@@ -56,7 +56,7 @@ Line numbers hold while the spec file is unedited. Headings are the stable refer
 | M4 fit | Method 2 and 4 |
 | M5 evaluate | Method 3, 4 and 6; Metrics; Explorer > Data contract; Pitfalls |
 | M6 analyze | Analysis; Metrics > Per class; Write-up |
-| M7 explorer | Explorer |
+| M7 explorer | Explorer; Data (gallery classes, credits) |
 | M8 write-up | Write-up; Appendix B |
 
 ## Commands
@@ -76,6 +76,13 @@ lir fit                              # about 40 s on CPU, 750 MB; pairs, four ma
 caffeinate -i lir evaluate --direction A2B   # about 60 min on MPS; then --direction B2A, about 35 min. --resume keeps finished classes
 caffeinate -i lir evaluate --direction A2B --size-check   # about 9 min on MPS; then --direction B2A, about 5 min. Run after both eval runs
 lir analyze                          # about 35 s on CPU; rewrites FINDINGS.md and results/tables, results/figures, results/manifest.json
+lir export-site                      # about 5 s on CPU; rewrites site/public/data. The first run needs the network for the passage credits
+(cd site && npm install)             # once; built with Node 24 and npm 11
+(cd site && npm test)                # about 2 s; Vitest and jsdom, reads site/public/data
+(cd site && npm run build)           # type-checks, then writes site/dist (not committed)
+(cd site && npm run preview)         # serves site/dist on this machine
+lir serve                            # live mode on 127.0.0.1:8765; loads both models and runs until Ctrl-C
+(cd site && VITE_LIR_API=http://127.0.0.1:8765 npm run dev)   # the site with the live form, against a running lir serve
 lir rehydrate                        # token text for local use, written outside results/
 python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation documents, writes nothing; the evidence behind DECISIONS.md D16
 ```
@@ -84,7 +91,7 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 
 - Code lives in `src/lir/`, one module per stage as in the spec's layout. `config.py` and `manifest.py` are shared by every stage.
 - A stage loads settings with `lir.config.load_config`, takes its seed from `cfg.seed`, writes under `cfg.run_dir`, and ends with `lir.manifest.update_manifest`.
-- A stage that is not built exits with status 2 through `cli._not_built`. Replace that call when the stage lands.
+- Every command is built. `lir serve` and `lir probe` write nothing under `results/`, and `lir serve` does not touch the manifest.
 - States are row vectors. A layer is a 0-based index into the decoder blocks. Position 0 is never fit, patched or scored.
 - Result files keep `doc_id` and character offsets, never text.
 - Read a Hugging Face dataset with `lir.corpus.iter_rows`, never with `load_dataset(streaming=True)`: that iterator can hang the process at exit (`DECISIONS.md`, D8).
@@ -103,6 +110,10 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 - `lir analyze` reads only files under `results/`, plus the stored states for the ladder. In a clone without states it reuses `results/tables/ladder.csv`, and it reads `results/manifest.json` in place of the run's manifest.
 - Every interval in the analysis uses `lir.analyze.class_weights`: documents resampled within their class, the same draw in every table. Take a class number as the mean over documents of each document's mean.
 - The decision rule is applied by `lir.analyze.decide`. Its thresholds are constants there and mirror the rule's text; do not change either.
+- `lir export-site` reads `results/tables/*.csv`, the token and gallery tables, the corpus and each receiver's tokenizer. Rerun it after `lir analyze`, then `npm test` in `site/`. It writes text only for `lir.config.GALLERY_CLASSES` and refuses anything else. Keep each file under `export_site.MAX_FILE_BYTES`.
+- The site's data contract is the docstrings of `src/lir/export_site.py` and the types in `site/src/data.ts`. Change both together, and `export_site.SCHEMA_VERSION` with them.
+- The site shows no number of its own: every figure on it comes from `summary.json` or a passage file. Its colours are custom properties at the top of `site/src/styles.css`, one block per theme. The look is a placeholder until Skye sets it (`DECISIONS.md`, D33).
+- Live mode scores a text with the eval stage's functions (`evaluate.condition_states`, `score_document`) and encodes it with `export_site.encode_direction`. Change the passage shape in one place and `lir serve` follows.
 - A figure goes through `lir.analyze._frame`, which places the title, the legend and the source note in bands set in inches. Look at every PNG after changing a figure: no test checks layout.
 - Token classes and frequency bins come from `lir.features`. They read the corpus text at a token's character span and need no tokenizer.
 - A stage that loads a model reads the corpus first, so a missing corpus fails before any download.
@@ -123,4 +134,7 @@ python notes/randrot_floor_check.py  # under 1 min on MPS; reads web validation 
 - Qwen's `mean` floor is worse than a uniform guess, so recovery into Qwen reads high. Compare the two directions in nats (excess loss), not in recovery (D16).
 - `float16` on MPS is not bit-identical between batch shapes. Compare losses with a tolerance, never with `==`.
 - A long GPU stage dies if the Mac sleeps. Start it under `caffeinate -i`.
+- `site/public/data/` is committed and holds gallery text (D27). Never write `web` or `code` text there, or anywhere under `results/`.
+- Publishing the site is Skye's call. Do not deploy it or link the repo to a host without being asked.
+- A build made with `VITE_LIR_API` set shows the live form. Build for publishing without it.
 - Commit only when Skye asks.

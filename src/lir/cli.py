@@ -44,18 +44,6 @@ def _load(config: Path):
         raise typer.Exit(code=1) from err
 
 
-def _not_built(stage: str, milestone: str, config: Path) -> None:
-    """Report a stage that a later milestone builds. Exits non-zero so no script mistakes it for a run."""
-    cfg = _load(config)
-    typer.echo(f"config ok: run_id={cfg.run_id} hash={cfg.hash[:12]}")
-    typer.secho(
-        f"`lir {stage}` is not built yet. It lands in milestone {milestone}. Nothing was run.",
-        fg=typer.colors.YELLOW,
-        err=True,
-    )
-    raise typer.Exit(code=2)
-
-
 @app.command()
 def corpus(config: ConfigOption = DEFAULT_CONFIG) -> None:
     """Stage 1 (CPU): build the mixed corpus of nine content classes."""
@@ -164,9 +152,19 @@ def analyze(config: ConfigOption = DEFAULT_CONFIG) -> None:
 
 
 @app.command("export-site")
-def export_site(config: ConfigOption = DEFAULT_CONFIG) -> None:
+def export_site(
+    config: ConfigOption = DEFAULT_CONFIG,
+    out: Annotated[Optional[Path], typer.Option("--out", help="Where to write. Default: site/public/data beside the config.")] = None,
+) -> None:
     """Stage 7 (CPU): write the explorer's JSON."""
-    _not_built("export-site", "M7", config)
+    cfg = _load(config)
+    from lir import export_site as stage
+
+    try:
+        stage.run(cfg, out=out, echo=typer.echo)
+    except stage.ExportError as err:
+        typer.secho(f"export-site failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
 
 
 @app.command()
@@ -202,9 +200,20 @@ def probe(config: ConfigOption = DEFAULT_CONFIG, device: DeviceOption = None) ->
 
 
 @app.command()
-def serve(config: ConfigOption = DEFAULT_CONFIG) -> None:
-    """Auxiliary: local live mode for the explorer (POST /translate)."""
-    _not_built("serve", "M7", config)
+def serve(
+    config: ConfigOption = DEFAULT_CONFIG,
+    port: Annotated[int, typer.Option("--port", help="The port to listen on, on 127.0.0.1.")] = 8765,
+    device: DeviceOption = None,
+) -> None:
+    """Auxiliary (GPU or CPU): local live mode for the explorer (POST /translate). Keeps both models loaded."""
+    cfg = _load(config)
+    from lir import serve as stage
+
+    try:
+        stage.run(cfg, port=port, echo=typer.echo, device=device)
+    except stage.ServeError as err:
+        typer.secho(f"serve failed: {err}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from err
 
 
 if __name__ == "__main__":

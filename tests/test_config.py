@@ -93,10 +93,18 @@ def test_cli_lists_every_stage():
         assert command in result.output
 
 
-def test_unbuilt_stage_exits_nonzero_and_writes_nothing(cfg_path):
-    result = CliRunner().invoke(app, ["export-site", "--config", str(cfg_path)])
-    assert result.exit_code == 2
-    assert "M7" in result.output
+def test_every_command_is_built():
+    """No command is a placeholder any more: each one's help describes what it does."""
+    for command in STAGES + AUXILIARY:
+        result = CliRunner().invoke(app, [command, "--help"])
+        assert result.exit_code == 0, command
+        assert "not built" not in result.output
+
+
+def test_serve_fails_cleanly_without_maps(cfg_path):
+    result = CliRunner().invoke(app, ["serve", "--config", str(cfg_path)])
+    assert result.exit_code == 1
+    assert "serve failed" in result.output and "lir fit" in result.output
     assert not (cfg_path.parent / "runs").exists()
 
 

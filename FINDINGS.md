@@ -6,7 +6,7 @@
 
 When the mid-layer states of one language model are rotated into another model and patched in, how much of the receiver's next-token loss comes back, and what is the missing part made of? The loss ledger splits what one rotation fit on web text still loses into coverage, curvature, shape and residual.
 
-Model A is `Qwen/Qwen2.5-1.5B`, read at block 14. Model B is `ibm-granite/granite-3.1-2b-base`, read at block 20. Each direction is scored on 1,350 eval documents in 9 classes. Losses are in nats per token. Numbers in parentheses are 95% bootstrap intervals over documents.
+Model A is `Qwen/Qwen2.5-1.5B`, read at block 14. Model B is `ibm-granite/granite-3.1-2b-base`, read at block 20. Each direction is scored on 1,350 eval documents in 9 classes. Losses are in nats per token. Numbers in parentheses are 95% bootstrap intervals over documents. The `dialogue` class is SODA, whose dialogues are machine-generated.
 
 Headline numbers:
 
@@ -364,6 +364,7 @@ The isolated swap patches one position and leaves the rest native. On `web` unde
 - Token positions line up only approximately across tokenizers. A into B, 84% of eval tokens pair exactly; B into A, 96% of eval tokens pair exactly.
 - Alignment in one pair says nothing about convergence across models. Those are separate questions.
 - Recovery is measured from the `mean` floor, and that floor is not equally neutral in the two models (see Controls).
+- `dialogue` text is machine-generated (SODA), so its numbers describe model-written dialogue.
 - `punct` uses a placeholder alphabet, so every `punct` number is provisional.
 - The comparison with other work, and the prior-work search, are added with the write-up.
 

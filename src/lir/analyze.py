@@ -58,6 +58,7 @@ LADDER_STREAM = 43
 LADDER_KEY = 500             # names the ladder's random rotations; the randrot control uses the direction alone
 FINDINGS = "FINDINGS.md"
 RULE_HEADING = "## Decision rule"
+UNRELEASED_STAGES = ("analyze", "export_site")
 TABLE_FILES = ("classes", "ledger", "decision", "anatomy", "anatomy_model", "pairing", "source_knowledge", "isolated", "size_check", "ladder")
 FIGURES = ("recovery_heatmap", "ledger", "excess_by_token_class", "recovery_by_context", "ladder")
 
@@ -956,7 +957,8 @@ def render_findings(tables: dict[str, Any], facts: dict[str, Any], rule: str) ->
     add(
         f"Model A is `{models['A']}`, read at block {layers['A']}. Model B is `{models['B']}`, read at block {layers['B']}. "
         f"Each direction is scored on {facts['docs']:,} eval documents in {facts['n_classes']} classes. Losses are in nats per token. "
-        "Numbers in parentheses are 95% bootstrap intervals over documents.\n"
+        "Numbers in parentheses are 95% bootstrap intervals over documents."
+        + (" The `dialogue` class is SODA, whose dialogues are machine-generated." if facts["has_dialogue"] else "") + "\n"
     )
     add("Headline numbers:\n")
     for d in directions:
@@ -1205,6 +1207,8 @@ def render_findings(tables: dict[str, Any], facts: dict[str, Any], rule: str) ->
         "Alignment in one pair says nothing about convergence across models. Those are separate questions.",
         "Recovery is measured from the `mean` floor, and that floor is not equally neutral in the two models (see Controls).",
     ]
+    if facts["has_dialogue"]:
+        limits.append("`dialogue` text is machine-generated (SODA), so its numbers describe model-written dialogue.")
     if facts["punct_provisional"]:
         limits.append("`punct` uses a placeholder alphabet, so every `punct` number is provisional.")
     limits.append("The comparison with other work, and the prior-work search, are added with the write-up.")
@@ -1390,6 +1394,7 @@ def run(cfg: Config, echo: Callable[[str], None] = print) -> dict[str, Any]:
         "vocab": {d: scored[d].get("vocab") for d in directions},
         "exact": {d: float(tokens_all[tokens_all["direction"] == d]["exact"].mean()) for d in directions},
         "punct_provisional": bool(stages.get("corpus", {}).get("punct_provisional")) and "punct" in class_list,
+        "has_dialogue": "dialogue" in class_list,        # spec, Data: say that SODA is machine-generated wherever it appears
         "n_fit_positions": int(cfg["map"]["n_fit_positions"]),
         "size": size_facts,
         "ladder_sample": int(cfg["analysis"]["ladder_sample"]), "ladder_nulls": int(cfg["analysis"]["ladder_nulls"]),
@@ -1425,8 +1430,9 @@ def run(cfg: Config, echo: Callable[[str], None] = print) -> dict[str, Any]:
         "findings_written": wrote_findings, "seconds": round(time.time() - started),
     }
     if own_manifest:
-        # The released copy leaves this stage out: its timestamp would change the file on every rerun.
-        released = {**manifest, "stages": {k: v for k, v in stages.items() if k != "analyze"}}
+        # The released copy leaves out the stages that follow the eval run and only read results: their
+        # timestamps would change the file on every rerun.
+        released = {**manifest, "stages": {k: v for k, v in stages.items() if k not in UNRELEASED_STAGES}}
         tmp = results / "manifest.json.tmp"
         tmp.write_text(json.dumps(released, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         os.replace(tmp, results / "manifest.json")

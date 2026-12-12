@@ -34,6 +34,10 @@ class Words:
         ids = [1 if text[a:b] == "\n" else 2 + sum(map(ord, text[a:b])) % (VOCAB - 2) for a, b in spans]
         return {"input_ids": ids, "offset_mapping": spans}
 
+    def decode(self, ids, **options):
+        """Several words share an id, so an id's text is its number."""
+        return "".join(f"<{int(i)}>" for i in ids)
+
 
 def tiny_model(blocks=4, width=32, seed=0):
     import torch
